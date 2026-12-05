@@ -34,11 +34,17 @@ Both build scripts delete libraries unpacked by earlier builds.
 - `src/`: the player.
   - `Program.cs`: CLI entry point.
   - `FFmpegLoader.cs`: FFmpeg library loading.
+  - `CrabTracker.cs`: crab tracking and view cropping.
   - `ScrollFollow.cs`: per-row scroll tracking and resampling.
   - `EdgeFill.cs`: margin strip fill.
+  - `CrabSprite.cs`: rule-based crab reading and block drawing.
+  - `PixelArt.cs`: fallback coloured-cell drawing.
+  - `CrabNet.cs`: crab square network.
+  - `crab.bin`: crab network weights.
   - `AsciiAnalyzer.cs`: scene analysis and cell selection.
   - `GlyphNet.cs`: scene character network.
   - `glyphs.bin`: character network weights.
+  - `SceneMemory.cs`: background memory behind the crab.
   - `CellGrid.cs`: whole-cell shifting during panning.
   - `Par.cs`: single-core and multi-core loop switching.
   - `Pixels.cs`: SIMD pixel helpers.

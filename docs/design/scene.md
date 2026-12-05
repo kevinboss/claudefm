@@ -2,6 +2,8 @@
 
 Everything around the crab is black and white: hatching, characters, lines and textures on a light or dark background.
 `AsciiAnalyzer` turns each terminal cell of the scene into one character or into quarter blocks.
+The crab is handled separately (see [the crab](crab.md)).
+Where the crab stands, scene analysis fills in what was behind it.
 
 ## Sampling that moves with the scenery
 
@@ -53,6 +55,7 @@ The stream's scenes look like ink on paper.
 In claudefm, paper means the brightest background shade and ink means the darkest stroke shade.
 `AsciiAnalyzer` takes the paper colour from the brightest few percent of the grey samples and the ink colour from the darkest few percent.
 It ignores coloured samples, so a bright crab in a night scene does not change the paper colour.
+It also ignores samples under the crab, so a bright prop such as a plane's wing cannot distort the paper colour during a fade.
 
 When a scene fades to flat grey, paper and ink move towards each other.
 `AsciiAnalyzer` keeps them a minimum distance apart, so flat grey stays background and does not turn into false strokes.
@@ -103,3 +106,16 @@ There are too few labelled pieces to train the small network directly without lo
 So a larger network learns from the labelled pieces first.
 The small network then learns to copy the larger one's scores on every cell of every recorded frame.
 It comes close to the larger network and needs far less CPU.
+
+## The scene behind the crab
+
+Scene analysis does not see the crab or the cells right around it (see [the crab](crab.md#what-the-scene-analysis-leaves-out)).
+Filling that hole with plain background would leave visible gaps next to cells the crab only partly covers, so `SceneMemory` rebuilds what was behind the crab.
+It remembers the last visible colour of each spot for up to two seconds, and moves those memories when the scenery scrolls or the view moves.
+A scene cut clears them, so an old scene never shows through.
+
+Each hidden spot takes the first of these that exists: what was stored for it recently unless it sat right next to the crab then, the visible picture just beyond the crab's edge in the same row or column, what was stored recently right next to the crab, and last of all plain background.
+
+Spots right next to the crab come last because video compression smears the crab's colours into them.
+Using them first would paint coloured fringes along the crab's outline.
+This is worst when the background scrolls under a crab that stands still, because the crab and the scene then sit up to a cell apart.
