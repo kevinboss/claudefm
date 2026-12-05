@@ -1,0 +1,5 @@
+bin/
+obj/
+dist/
+native/
+__pycache__/
