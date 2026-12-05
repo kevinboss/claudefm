@@ -30,6 +30,11 @@
   </Target>
 
   <ItemGroup>
+    <EmbeddedResource Include="ascii.json" LogicalName="ClaudeFm.ascii.json" />
+    <EmbeddedResource Include="glyphs.bin" LogicalName="ClaudeFm.glyphs.bin" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="FFmpeg.AutoGen" Version="9.0.1.1" />
   </ItemGroup>
 

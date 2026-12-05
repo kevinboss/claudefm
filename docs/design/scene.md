@@ -1,0 +1,105 @@
+# The scene
+
+Everything around the crab is black and white: hatching, characters, lines and textures on a light or dark background.
+`AsciiAnalyzer` turns each terminal cell of the scene into one character or into quarter blocks.
+
+## Sampling that moves with the scenery
+
+Many Claude FM scenes scroll sideways, for example the ground under the walking crab.
+The scenery moves anywhere from a fraction of a pixel to several pixels per frame.
+If each cell always looked at the same spot, a fine texture would sit differently inside the cell in every frame, and its characters would keep changing.
+
+`ScrollFollow` moves what each row looks at along with the scrolling scenery.
+Characters stay put while the layer moves and shift by one column when the layer has travelled a full cell.
+Fewer cells change per frame, so the picture is calmer and less data goes to the terminal.
+
+Layers in the background scroll at different speeds, so `ScrollFollow` measures the speed of each row of cells separately.
+It compares the row with how it looked many frames earlier and finds how far it has moved.
+Measuring over a long gap keeps a small measuring error from turning into a visible speed error.
+
+A row with little texture, such as empty sky, keeps its last speed.
+A row that cannot be measured reliably, such as shimmering water, is treated as standing still.
+
+## Rows that move together
+
+All rows of one layer scroll at the same speed, but each measurement is a little off in its own way.
+If every row followed its own measurement, rows of the same layer would drift apart and move by one cell on different frames.
+That would tear the textures sideways.
+
+Neighbouring rows with nearly the same speed therefore form a group.
+The group moves at the average speed of its rows, so the whole layer steps together.
+A row joins after several frames at a steady speed, and leaves when its speed changes.
+Sloped ground, where the speed changes from row to row, stays ungrouped.
+Very slow groups count as standing still.
+
+## Overlapping layers
+
+When two layers share a row, for example dark grass blades in front of slower stripes, the measurement picks one of them.
+It sometimes picks the weaker layer or the crab, which does not move.
+
+To stop a row from breaking away, each row also tries the speeds of nearby groups.
+A row that fits no group takes a nearby group's speed if that explains the row almost as well.
+A row that already belongs to a group changes group only when the other one fits clearly better for several frames in a row.
+
+## From pixels to samples
+
+claudefm shrinks the frame directly to cell samples, starting each row of cells at its own scroll position.
+Every sample row inside one cell row uses the same position so a cell is never sheared.
+Converting only these samples to RGB is much cheaper than converting the whole cropped frame.
+
+## Paper and ink
+
+The stream's scenes look like ink on paper.
+In claudefm, paper means the brightest background shade and ink means the darkest stroke shade.
+`AsciiAnalyzer` takes the paper colour from the brightest few percent of the grey samples and the ink colour from the darkest few percent.
+It ignores coloured samples, so a bright crab in a night scene does not change the paper colour.
+
+When a scene fades to flat grey, paper and ink move towards each other.
+`AsciiAnalyzer` keeps them a minimum distance apart, so flat grey stays background and does not turn into false strokes.
+
+Paper and ink normally change slowly, so compression noise cannot move them.
+They jump to the new values at once when brightness changes sharply, which means a scene cut or a fast fade.
+
+## Dark and light scenes
+
+In a light scene, the paper is the background and dark pixels are strokes.
+In a dark scene, the ink is the background and bright pixels are strokes.
+`AsciiAnalyzer` decides which kind of scene it has from the middle brightness of the grey samples.
+It uses two different limits for switching, so a fade through mid-grey does not make it flip back and forth.
+
+## What each cell becomes
+
+A cell becomes empty background when even its strongest stroke is faint.
+It becomes quarter blocks when strokes fill much of the cell in two clean colours, which keeps solid bands and heavy shapes sharp while text characters stay characters.
+Otherwise it becomes a character in the colour of its stroke, so dim background layers stay dim.
+
+A cell keeps its type until the other one fits clearly better, stopping it from flipping between blocks and characters.
+A cell that has hardly changed is not analysed again.
+
+## Characters
+
+The stream's own characters are wider than a terminal cell, so one cell sees only part of a stroke.
+Judged alone, a piece of `\` looks like `o`, `X` or `[`, and hatching turns into noise.
+`GlyphNet` is a small neural network that looks at each cell together with its neighbours.
+That keeps zigzags as `/\/\`, dashed lines as `───` and dotted rows as dots.
+
+It chooses from punctuation, line-drawing characters, shades (`░ ▒`) and symbols used by the stream (`≡ • ■ o X`).
+It never picks other letters or digits, because the stream's characters are too small to tell apart and letters inside dense hatching look like mistakes.
+
+A cell keeps its previous character as long as that character scores almost as well as the best one, which stops flicker.
+The network likes to answer with a space when unsure, so spaces get a small penalty.
+
+Next to coloured pixel art, a cell can suit both blocks and a character.
+It becomes blocks when they match its samples better than the character's shape from `ascii.json` does.
+
+## Why the character network is trained this way
+
+The training data are small pieces of recorded clips, each labelled with the character that best matches the stream.
+Two people labelling from scratch often choose differently.
+Labels made by correcting the player's own output under fixed rules for dots and strokes on cell borders agree much better, so they take priority where they exist.
+Unclear cells, such as solid dark ones or dots on a column border, are left out of training.
+
+There are too few labelled pieces to train the small network directly without losing quality.
+So a larger network learns from the labelled pieces first.
+The small network then learns to copy the larger one's scores on every cell of every recorded frame.
+It comes close to the larger network and needs far less CPU.

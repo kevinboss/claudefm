@@ -1,6 +1,7 @@
 # Contributing
 
 How to build claudefm.
+To understand how claudefm works, see [docs/design](docs/design/README.md).
 
 ## Prerequisites
 
@@ -33,7 +34,16 @@ Both build scripts delete libraries unpacked by earlier builds.
 - `src/`: the player.
   - `Program.cs`: CLI entry point.
   - `FFmpegLoader.cs`: FFmpeg library loading.
+  - `ScrollFollow.cs`: per-row scroll tracking and resampling.
+  - `EdgeFill.cs`: margin strip fill.
+  - `AsciiAnalyzer.cs`: scene analysis and cell selection.
+  - `GlyphNet.cs`: scene character network.
+  - `glyphs.bin`: character network weights.
+  - `CellGrid.cs`: whole-cell shifting during panning.
+  - `Par.cs`: single-core and multi-core loop switching.
+  - `Pixels.cs`: SIMD pixel helpers.
+  - `ascii.json`: generated scene character templates.
   - `ClaudeFm.csproj`: .NET project file.
-- `docs/`: [usage](docs/usage.md) and [how-to](docs/how-to.md).
+- `docs/`: [usage](docs/usage.md), [how-to](docs/how-to.md) and [design](docs/design/README.md).
 - `build.sh`, `build.ps1`: release build scripts.
 - `native/`, `dist/`: build outputs (not committed).

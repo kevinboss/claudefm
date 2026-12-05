@@ -30,4 +30,4 @@ claudefm loads them at run time so you can replace them; see [docs/usage.md](doc
 
 ## How to contribute
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) to build claudefm.
+See [CONTRIBUTING.md](CONTRIBUTING.md) to build claudefm, and [docs/design](docs/design/README.md) for how claudefm turns the stream into terminal characters.
