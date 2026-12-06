@@ -31,6 +31,15 @@ ssh -t host claudefm --fps 10
 Lowering `--fps` reduces the traffic over the connection (see [CPU and bandwidth](usage.md#cpu-and-bandwidth)).
 Sound plays on the remote machine.
 
+## How to hide the title bar in Windows Terminal
+
+Windows Terminal draws its own title bar, so the `b` key does not remove it.
+Launch claudefm in Windows Terminal's focus mode instead:
+
+```powershell
+wt --focus --size 80,24 claudefm
+```
+
 ## How to lower CPU use
 
 Try any of these:

@@ -8,7 +8,7 @@ if (args is ["-v" or "--version"])
 }
 
 var app = new CommandApp<PlayCommand>()
-    .WithDescription("Plays the Claude FM live stream in the terminal, the video drawn as ASCII art.\nKeys: q quit, + and - volume, m mute.");
+    .WithDescription("Plays the Claude FM live stream in the terminal, the video drawn as ASCII art.\nKeys: q quit, + and - volume, m mute, t keep on top, b border.");
 app.Configure(config =>
 {
     config.SetApplicationName("claudefm");

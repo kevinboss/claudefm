@@ -44,6 +44,15 @@ Letter keys are case-insensitive.
 | `+`, `=` | Raise volume by 5%. |
 | `-`, `_` | Lower volume by 5%. |
 | `m` | Mute or unmute. |
+| `t` | Keep the terminal window on top of other windows, or stop. Works on Windows and under KDE Plasma. |
+| `b` | Remove the terminal window's frame and title bar, or restore them. Works under KDE Plasma. |
+
+`t` and `b` act on the focused window.
+Under KDE Plasma they need `dbus-send`, and `t` also needs `journalctl`.
+Without `journalctl`, the box may show the wrong label for `t`.
+
+Windows Terminal draws its own title bar, so `b` is not available on Windows.
+See [How to hide the title bar in Windows Terminal](how-to.md#how-to-hide-the-title-bar-in-windows-terminal) for an alternative.
 
 ## The box in the corner
 
@@ -54,10 +63,11 @@ The box in the top right corner normally has two lines:
 - The second line shows the volume and active keys, for example:
 
 ```
-volume 80% +/- | mute | quit
+volume 80% +/- | mute | top | border | quit
 ```
 
-Labels change with the state: `unmute` when muted.
+Labels change with the state: `unmute` when muted and `bottom` when the window is kept on top.
+`top` and `border` appear only on systems that support them.
 
 claudefm reads the track title from the now-playing panel in the Claude FM video and hides that panel.
 Until it has read the title, the box shows animated dots.
@@ -108,6 +118,7 @@ When the terminal changes size, claudefm switches immediately to the wall at the
 | --- | --- |
 | `~/.config/claudefm/volume` on Linux, `%APPDATA%\claudefm\volume` on Windows | Saved volume between runs. claudefm always starts unmuted. |
 | `~/.net/claudefm/` on Linux, `%TEMP%\.net\claudefm\` on Windows | Unpacked .NET runtime and FFmpeg libraries for self-contained builds, one folder per build. See [FFmpeg](#ffmpeg). |
+| `$XDG_RUNTIME_DIR/claudefm/`, `$XDG_CACHE_HOME/claudefm/` or `~/.cache/claudefm/` | Small KWin scripts for `t` and `b`, under KDE Plasma only. |
 
 ## Hardware decoding
 

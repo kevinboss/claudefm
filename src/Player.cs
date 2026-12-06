@@ -54,9 +54,10 @@ static class Player
         bool isFile = File.Exists(input);
         using var screen = new TerminalRenderer();
         var stage = new Stage(screen, GlyphNet.Characters());
+        WindowPin.Initialize();
         string? status = "Connecting...";
         (string, bool)[][]? bar = null;
-        (bool, float, string?, string?, int) barInputs = default;
+        (bool, float, bool, string?, string?, int) barInputs = default;
         var quit = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; quit.Cancel(); };
         Console.TreatControlCAsInput = true;
@@ -72,6 +73,7 @@ static class Player
         void ShowVideo() => target.Visible = Volatile.Read(ref focused);
 
         var sizeChecked = Stopwatch.StartNew();
+        bool checkSize = false;
 
         var wake = new SemaphoreSlim(0, 1);
         void Wake() { try { wake.Release(); } catch (SemaphoreFullException) { } }
@@ -115,6 +117,11 @@ static class Player
                         _ = VolumeStore.Save(audio.Volume);
                         break;
                     case 'm' or 'M': audio.Muted = !audio.Muted; break;
+                    case 't' or 'T': WindowPin.ToggleOnTop(); break;
+                    case 'b' or 'B':
+                        WindowPin.ToggleBorder();
+                        Volatile.Write(ref checkSize, true);
+                        break;
                 }
             }
         }) { IsBackground = true };
@@ -147,7 +154,7 @@ static class Player
 
         void UpdateBar(string? title)
         {
-            var inputs = (audio.Muted, audio.Volume, title, status, screen.Columns);
+            var inputs = (audio.Muted, audio.Volume, WindowPin.OnTop, title, status, screen.Columns);
             if (bar != null && inputs.Equals(barInputs)) return;
             barInputs = inputs;
             bar = ControlBar(audio, title, status, screen.Columns);
@@ -156,8 +163,9 @@ static class Player
 
         ViewRequest CheckSize()
         {
-            if (sizeChecked.Elapsed.TotalSeconds >= SizeCheckSeconds)
+            if (Volatile.Read(ref checkSize) || sizeChecked.Elapsed.TotalSeconds >= SizeCheckSeconds)
             {
+                Volatile.Write(ref checkSize, false);
                 sizeChecked.Restart();
                 screen.UpdateSize();
             }
@@ -178,12 +186,20 @@ static class Player
             }
         }
 
+        static (string, bool)[] TopKey()
+        {
+            if (!WindowPin.CanKeepOnTop) return [];
+            return WindowPin.OnTop ? [("bo", false), ("t", true), ("tom | ", false)] : [("t", true), ("op | ", false)];
+        }
+
         static (string, bool)[][] ControlBar(AudioOutput audio, string? title, string? status, int columns)
         {
             (string, bool)[] controls =
             [
                 ($" volume {(audio.Muted ? 0 : audio.Volume * 100):0}% +/- | ", false),
                 (audio.Muted ? "un" : "", false), ("m", true), ("ute | ", false),
+                .. TopKey(),
+                .. (WindowPin.CanRemoveBorder ? (ReadOnlySpan<(string, bool)>)[("b", true), ("order | ", false)] : []),
                 ("q", true), ("uit ", false),
             ];
             int room = columns - 6 - " ♫ ".Length - 1;

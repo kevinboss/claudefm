@@ -65,6 +65,7 @@ State what it changes on screen, in CPU use or in terminal output.
   - `TerminalRenderer.cs`: diffed terminal output and corner box.
   - `Wall.cs`: wall, dissolves and stage.
   - `VolumeStore.cs`: saved volume file.
+  - `WindowPin.cs`: always-on-top and border toggling.
   - `ascii.json`: generated scene character templates.
   - `ticker.json`: generated title ticker templates.
   - `ClaudeFm.csproj`: .NET project file.
