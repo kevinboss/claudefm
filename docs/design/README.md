@@ -13,3 +13,4 @@ To build claudefm, see [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 - [The scene](scene.md): how the background becomes characters.
 - [The crab](crab.md): how the crab keeps its pixel-art look.
+- [The title](title.md): how the track title is read from the video.

@@ -48,7 +48,9 @@ Both build scripts delete libraries unpacked by earlier builds.
   - `CellGrid.cs`: whole-cell shifting during panning.
   - `Par.cs`: single-core and multi-core loop switching.
   - `Pixels.cs`: SIMD pixel helpers.
+  - `NowPlaying.cs`: title ticker reader.
   - `ascii.json`: generated scene character templates.
+  - `ticker.json`: generated title ticker templates.
   - `ClaudeFm.csproj`: .NET project file.
 - `docs/`: [usage](docs/usage.md), [how-to](docs/how-to.md) and [design](docs/design/README.md).
 - `build.sh`, `build.ps1`: release build scripts.

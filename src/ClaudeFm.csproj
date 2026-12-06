@@ -31,6 +31,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="ascii.json" LogicalName="ClaudeFm.ascii.json" />
+    <EmbeddedResource Include="ticker.json" LogicalName="ClaudeFm.ticker.json" />
     <EmbeddedResource Include="glyphs.bin" LogicalName="ClaudeFm.glyphs.bin" />
     <EmbeddedResource Include="crab.bin" LogicalName="ClaudeFm.crab.bin" />
   </ItemGroup>
