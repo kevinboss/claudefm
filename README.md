@@ -1,11 +1,18 @@
 <h1 align="center">claudefm</h1>
 
 <p align="center">
+  Play the Claude FM live stream in the terminal, with the video drawn as coloured characters.
+</p>
+
+<p align="center">
   <img src="https://img.shields.io/badge/.NET-512BD4?logo=dotnet&logoColor=white" alt=".NET">
 </p>
 
 > This project is developed largely by AI agents, directed by a human who sets the goals and makes the decisions.
 > A human reviews the changes and checks the results, but does not read every line.
+
+A pixel-art re-rendering of the Claude FM stream.
+claudefm reads the live stream and converts it into pixel art rendered in your terminal.
 
 ## Install
 
@@ -21,6 +28,35 @@ It uses Windows' built-in `curl` and `tar`, so it needs only the .NET 10 SDK.
 
 The build produces a single executable with .NET and FFmpeg bundled inside: `dist/linux-x64/claudefm` on Linux, `dist/win-x64/claudefm.exe` on Windows.
 Copy it somewhere on your `PATH`.
+
+To run claudefm, you need a truecolor terminal (Windows Terminal or any recent Linux terminal).
+On Linux, sound goes through PulseAudio or PipeWire.
+The Windows build is untested.
+
+## Quick start
+
+```bash
+claudefm
+```
+
+This starts the Claude FM live stream.
+Press `+` or `=` and `-` or `_` to change the volume, `m` to mute and `q` to quit.
+
+To play another YouTube live stream, a local file or an HLS playlist, pass it as the argument:
+
+```bash
+claudefm 'https://www.youtube.com/watch?v=<id>'
+claudefm music.mp4
+```
+
+To use less CPU, lower the frame rate (the default is 15 frames per second):
+
+```bash
+claudefm --fps 10
+```
+
+See [docs/how-to.md](docs/how-to.md) for guides on SSH, lowering CPU use and swapping FFmpeg libraries.
+See [docs/usage.md](docs/usage.md) for every option, key and screen state.
 
 ## Licence
 

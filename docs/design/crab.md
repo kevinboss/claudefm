@@ -12,13 +12,13 @@ flowchart TD
     grid -->|yes| rules["CrabSpriteReader finds solid<br/>squares and colour groups"]
     grid -->|no| follow{"Last reading matches<br/>at a nearby shift?"}
     follow -->|yes| rules
-    follow -->|no| hold["Hold last squares, shifted with<br/>the crab, up to 15 frames"]
+    follow -->|no| hold["Hold last squares, shifted with<br/>the crab, up to SpriteHold frames"]
     rules --> enough{"Enough coloured<br/>squares?"}
     enough -->|no| hold
     enough -->|yes| net["CrabNet decides the squares<br/>around the crab"]
     net --> draw["CrabDraw places squares on<br/>cells and blocks and draws them"]
     hold --> draw
-    hold -->|"after 15 frames"| pixelart["PixelArt draws coloured cells<br/>from their samples"]
+    hold -->|"after SpriteHold frames"| pixelart["PixelArt draws coloured cells<br/>from their samples"]
 ```
 
 ## Finding the crab
@@ -66,7 +66,7 @@ On some frames no clear grid shows up, for example when a crab of one flat colou
 If it fits well, the reader uses that grid for the current frame.
 It does this only for a reading up to one second old.
 
-If that fails too, the video decoder keeps the previous `CrabSprite` and moves it along with the crab for up to 15 analysed frames.
+If that fails too, `MediaDecoder` keeps the previous `CrabSprite` and moves it along with the crab for up to 15 analysed frames.
 After that, `PixelArt` takes over (see [without a grid](#without-a-grid)).
 
 ## What the scene analysis leaves out

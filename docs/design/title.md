@@ -4,9 +4,11 @@ The stream carries no track information.
 The current track name appears only in the now-playing panel in the top right corner of the video, where it scrolls past as a ticker.
 `NowPlaying` reads the title from that panel.
 
+Other streams have no such panel, so for them the box in the corner shows animated dots all the time.
+
 ## Reading the panel
 
-Once a second, the video decoder cuts out the panel and hands a grey copy to `NowPlaying`, which works on its own thread, so reading the title never delays video.
+Once a second, `MediaDecoder` cuts out the panel and hands a grey copy to `NowPlaying`, which works on its own thread, so reading the title never delays video.
 The ticker is readable only in video at least 1280 pixels wide; smaller frames are skipped.
 
 The panel uses one font in which every letter is equally wide (IBM Plex Mono).

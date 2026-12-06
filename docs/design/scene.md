@@ -63,6 +63,15 @@ When a scene fades to flat grey, paper and ink move towards each other.
 Paper and ink normally change slowly, so compression noise cannot move them.
 They jump to the new values at once when brightness changes sharply, which means a scene cut or a fast fade.
 
+## Scene cuts
+
+When paper or ink jumps, `AsciiAnalyzer` treats the frame as a scene cut.
+Fast fades count as cuts too.
+A cut makes claudefm forget what it knew about the old scene: the remembered cell state, the background stored behind the crab and the scroll speeds.
+The next crab reading also rechecks its grid.
+
+The crab reader keeps its last reading, because a fade mistaken for a cut would otherwise throw it away just when the crab is hardest to find.
+
 ## Dark and light scenes
 
 In a light scene, the paper is the background and dark pixels are strokes.

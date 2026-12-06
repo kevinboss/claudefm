@@ -1,0 +1,303 @@
+using System.Diagnostics;
+
+namespace ClaudeFm;
+
+static class Player
+{
+    const int StreamHeight = 1080;
+    const double AudioReserveSeconds = 3;
+    const double VideoQueueSeconds = 3;
+
+    const double SmoothSeconds = 1;
+    const double SnapSeconds = 0.1;
+    const double MinWaitMs = 1;
+    const double MaxWaitMs = 50;
+    const double SizeCheckSeconds = 0.25;
+    const int MaxAudioFailures = 5;
+    const double PlayOutSeconds = 1;
+
+    static double SmoothClock(double audioClock, double wall, ref double offset, ref double lastWall)
+    {
+        if (double.IsNaN(audioClock)) return double.NaN;
+        double d = audioClock - wall;
+        if (double.IsNaN(offset) || Math.Abs(d - offset) > SnapSeconds) offset = d;
+        else offset += (d - offset) * (1 - Math.Exp(-(wall - lastWall) / SmoothSeconds));
+        lastWall = wall;
+        return wall + offset;
+    }
+
+    static string TitlePending => (Environment.TickCount64 / 400 % 3) switch { 0 => ".  ", 1 => ".. ", _ => "..." };
+
+    /// <summary>
+    /// Plays a YouTube id or URL, a local file or an HLS URL until the user quits or a local file ends. Returns the
+    /// exit code: 0 after a normal run, 1 when FFmpeg or the audio output cannot be opened, the first connection fails,
+    /// a local file cannot be read to its end or the audio output cannot be opened again after it failed.
+    /// </summary>
+    public static async Task<int> RunAsync(string input, bool softwareDecoding, double fps)
+    {
+        try { FFmpegLoader.Init(); }
+        catch (Exception e)
+        {
+            await Console.Error.WriteLineAsync($"Could not load the FFmpeg libraries: {e.Message}");
+            return 1;
+        }
+
+        AudioOutput audioOutput;
+        try { audioOutput = AudioOutput.Create(); }
+        catch (Exception e)
+        {
+            await Console.Error.WriteLineAsync($"Could not open the audio output: {e.Message}");
+            return 1;
+        }
+        using var audio = audioOutput;
+        if (VolumeStore.Load() is { } savedVolume) audio.Volume = savedVolume;
+        bool isFile = File.Exists(input);
+        using var screen = new TerminalRenderer();
+        var stage = new Stage(screen, GlyphNet.Characters());
+        string? status = "Connecting...";
+        (string, bool)[][]? bar = null;
+        (bool, float, string?, string?, int) barInputs = default;
+        var quit = new CancellationTokenSource();
+        Console.CancelKeyPress += (_, e) => { e.Cancel = true; quit.Cancel(); };
+        Console.TreatControlCAsInput = true;
+        using var onTerm = System.Runtime.InteropServices.PosixSignalRegistration.Create(
+            System.Runtime.InteropServices.PosixSignal.SIGTERM, c => { c.Cancel = true; quit.Cancel(); });
+        using var onHangUp = System.Runtime.InteropServices.PosixSignalRegistration.Create(
+            System.Runtime.InteropServices.PosixSignal.SIGHUP, c => { c.Cancel = true; quit.Cancel(); });
+        AppDomain.CurrentDomain.UnhandledException += (_, _) => TerminalRenderer.Restore();
+
+        var target = new VideoTarget { Fps = fps, HardwareDecoding = !softwareDecoding };
+        bool focused = true;
+        UpdateBar(null);
+        void ShowVideo() => target.Visible = Volatile.Read(ref focused);
+
+        var sizeChecked = Stopwatch.StartNew();
+
+        var wake = new SemaphoreSlim(0, 1);
+        void Wake() { try { wake.Release(); } catch (SemaphoreFullException) { } }
+        quit.Token.Register(Wake);
+
+        var inputThread = new Thread(() =>
+        {
+            int escape = 0;
+            while (!quit.IsCancellationRequested)
+            {
+                ConsoleKeyInfo key;
+                try { key = Console.ReadKey(intercept: true); }
+                catch { return; }
+                Wake();
+                char c = key.KeyChar;
+                if (!OperatingSystem.IsWindows() && c == '\0' && key.Key is ConsoleKey.PageUp or ConsoleKey.F3)
+                {
+                    Volatile.Write(ref focused, key.Key == ConsoleKey.PageUp);
+                    ShowVideo();
+                    continue;
+                }
+                if (c == '\x1b' || key.Key == ConsoleKey.Escape) { escape = 1; continue; }
+                if (escape == 1 && c == '[') { escape = 2; continue; }
+                if (escape == 2 && c is 'I' or 'O')
+                {
+                    escape = 0;
+                    Volatile.Write(ref focused, c == 'I');
+                    ShowVideo();
+                    continue;
+                }
+                escape = 0;
+                switch (c)
+                {
+                    case 'q' or 'Q' or '\x03': quit.Cancel(); break;
+                    case '+' or '=':
+                        audio.Volume = Math.Min(audio.Volume + 0.05f, 1f);
+                        _ = VolumeStore.Save(audio.Volume);
+                        break;
+                    case '-' or '_':
+                        audio.Volume = Math.Max(audio.Volume - 0.05f, 0f);
+                        _ = VolumeStore.Save(audio.Volume);
+                        break;
+                    case 'm' or 'M': audio.Muted = !audio.Muted; break;
+                }
+            }
+        }) { IsBackground = true };
+        inputThread.Start();
+
+        bool connected = false;
+        int audioFailures = 0;
+        while (!quit.IsCancellationRequested)
+        {
+            var error = await RunSession();
+            if (quit.IsCancellationRequested || error == null) break;
+            var audioFailure = audio.Failure;
+            if (audioFailure != null && (isFile || ++audioFailures >= MaxAudioFailures))
+                return await Fail($"audio output failed: {audioFailure.Message}");
+            if (!connected) return await Fail($"Could not play '{input}': {error}");
+            if (isFile) return await Fail($"Playback failed: {error}");
+            status = audioFailure != null
+                ? $"Audio output failed: {audioFailure.Message}. Opening it again..."
+                : $"Connection lost: {error}. Reconnecting...";
+            await Idle(Task.Delay(3000, quit.Token));
+        }
+        return 0;
+
+        async Task<int> Fail(string message)
+        {
+            screen.Dispose();
+            await Console.Error.WriteLineAsync(message);
+            return 1;
+        }
+
+        void UpdateBar(string? title)
+        {
+            var inputs = (audio.Muted, audio.Volume, title, status, screen.Columns);
+            if (bar != null && inputs.Equals(barInputs)) return;
+            barInputs = inputs;
+            bar = ControlBar(audio, title, status, screen.Columns);
+            screen.SetBar(bar);
+        }
+
+        ViewRequest CheckSize()
+        {
+            if (sizeChecked.Elapsed.TotalSeconds >= SizeCheckSeconds)
+            {
+                sizeChecked.Restart();
+                screen.UpdateSize();
+            }
+            return screen.View;
+        }
+
+        async Task Idle(Task work)
+        {
+            _ = work.ContinueWith(_ => Wake(), TaskScheduler.Default);
+            while (!work.IsCompleted && !quit.IsCancellationRequested)
+            {
+                var view = CheckSize();
+                UpdateBar(null);
+                stage.Paused = !Volatile.Read(ref focused);
+                double waitMs = stage.Show(Layer.Wall, view);
+                try { await wake.WaitAsync(TimeSpan.FromMilliseconds(Math.Clamp(waitMs, MinWaitMs, MaxWaitMs)), quit.Token); }
+                catch (OperationCanceledException) { }
+            }
+        }
+
+        static (string, bool)[][] ControlBar(AudioOutput audio, string? title, string? status, int columns)
+        {
+            (string, bool)[] controls =
+            [
+                ($" volume {(audio.Muted ? 0 : audio.Volume * 100):0}% +/- | ", false),
+                (audio.Muted ? "un" : "", false), ("m", true), ("ute | ", false),
+                ("q", true), ("uit ", false),
+            ];
+            int room = columns - 6 - " ♫ ".Length - 1;
+            var text = status ?? title;
+            if (text == null || room < 8) return [controls];
+            if (text.Length > room) text = TerminalRenderer.Cut(text, room - 1).TrimEnd() + "…";
+            return [status != null ? [($" {text} ", false)] : [(" ", false), ("♫", true), ($" {text} ", false)], controls];
+        }
+
+        async Task<string?> RunSession()
+        {
+            var resolve = StreamSource.ResolveAsync(input, StreamHeight, quit.Token);
+            await Idle(resolve);
+            MediaUrls urls;
+            try { urls = await resolve; }
+            catch (OperationCanceledException) { return "cancelled"; }
+            catch (Exception e) { return e.Message; }
+
+            try { audio.Restart(urls.AudioUrl is null ? 0 : AudioReserveSeconds); }
+            catch (Exception e) { return e.Message; }
+
+            using var session = CancellationTokenSource.CreateLinkedTokenSource(quit.Token);
+            var frames = new FrameQueue((int)Math.Ceiling(fps * VideoQueueSeconds), Wake);
+            target.Set(screen.View);
+            target.Due = double.NaN;
+
+            var decoders = new List<MediaDecoder>();
+            if (urls.AudioUrl is null)
+                decoders.Add(new MediaDecoder(urls.VideoUrl, frames, audio, target, session.Token));
+            else
+            {
+                decoders.Add(new MediaDecoder(urls.VideoUrl, frames, null, target, session.Token));
+                decoders.Add(new MediaDecoder(urls.AudioUrl, null, audio, target, session.Token));
+            }
+            var videoDecoder = decoders[0];
+            foreach (var d in decoders) d.Start();
+
+            var wall = Stopwatch.StartNew();
+            double offset = double.NaN;
+            double wallBase = double.NaN;
+            double smoothed = double.NaN;
+            double lastWall = 0;
+            Stopwatch? ended = null, playedOut = null;
+
+            try
+            {
+                while (!session.IsCancellationRequested)
+                {
+                    if (decoders.FirstOrDefault(d => d.Finished) is { } done)
+                    {
+                        if (done.Error != null || !isFile) return done.Error ?? "stream ended";
+                        if (decoders.All(d => d.Finished))
+                        {
+                            if (ended == null)
+                            {
+                                ended = Stopwatch.StartNew();
+                                audio.Finish();
+                            }
+                            if (audio.Failure is { } failure) return failure.Message;
+                            if (playedOut == null && audio.Drained) playedOut = Stopwatch.StartNew();
+                            if (playedOut != null && (frames.Count == 0 || !target.Visible || playedOut.Elapsed.TotalSeconds > PlayOutSeconds)
+                                || ended.Elapsed.TotalSeconds > AudioReserveSeconds + 2 * PlayOutSeconds) return null;
+                        }
+                    }
+
+                    var view = CheckSize();
+                    if (view != target.View) target.Set(view);
+
+                    VideoFrame? show = null;
+                    double now = wall.Elapsed.TotalSeconds;
+                    double rawClock = audio.Clock;
+                    double clock = SmoothClock(rawClock, now, ref smoothed, ref lastWall);
+                    if (!double.IsNaN(clock) && !double.IsNaN(offset)) target.Due = clock + offset;
+                    else if (!double.IsNaN(wallBase)) target.Due = now + wallBase;
+                    else target.Due = double.NaN;
+                    if (!target.Visible) frames.Clear();
+                    while (frames.TryPeek(out var f) && f != null)
+                    {
+                        if (double.IsNaN(f.Pts)) { frames.TryTake(out show); continue; }
+                        double due;
+                        if (double.IsNaN(clock))
+                        {
+                            if (double.IsNaN(wallBase)) wallBase = f.Pts - now;
+                            due = now + wallBase;
+                        }
+                        else
+                        {
+                            if (double.IsNaN(offset)) offset = Math.Abs(f.Pts - clock) > 5 ? f.Pts - clock : 0;
+                            due = clock + offset;
+                        }
+                        if (f.Pts > due) break;
+                        frames.TryTake(out show);
+                    }
+
+                    if (show != null && show.View == view) stage.Offer(Layer.Video, show.Cells);
+                    if (show != null || !double.IsNaN(clock)) (connected, status) = (true, null);
+                    if (!double.IsNaN(rawClock)) audioFailures = 0;
+
+                    UpdateBar(videoDecoder.Title ?? TitlePending);
+                    stage.Paused = !Volatile.Read(ref focused);
+                    double waitMs = Math.Clamp(stage.Show(Layer.Video, view), MinWaitMs, MaxWaitMs);
+                    if (target.Visible && !double.IsNaN(target.Due) && frames.TryPeek(out var head) && head != null && !double.IsNaN(head.Pts))
+                        waitMs = Math.Min(waitMs, Math.Clamp((head.Pts - target.Due) * 1000, MinWaitMs, MaxWaitMs));
+                    try { await wake.WaitAsync(TimeSpan.FromMilliseconds(waitMs), session.Token); }
+                    catch (OperationCanceledException) { }
+                }
+                return "cancelled";
+            }
+            finally
+            {
+                await session.CancelAsync();
+                foreach (var d in decoders) d.Dispose();
+                frames.Clear();
+            }
+        }
+    }
+}

@@ -1,0 +1,67 @@
+# The terminal
+
+## Sending only what changed
+
+Sending every cell of the screen 15 times a second would overwhelm slow terminals and SSH links.
+`TerminalRenderer` remembers what is on screen and sends a cell only when its character or colour changed.
+It ignores the small colour changes that video compression causes, which keeps the data volume low (see [CPU and bandwidth](../usage.md#cpu-and-bandwidth)).
+
+After a slow fade, ignoring small changes could leave cells slightly off their final colour.
+In every frame, `TerminalRenderer` therefore rechecks one part of the screen more strictly, and the part moves on each time.
+Soon after a fade ends, every cell has its exact colour.
+
+The renderer also keeps its output short, for example by redrawing a small gap of unchanged cells when that is shorter than moving the cursor.
+
+Each frame is written in one piece between the markers for synchronized updates (`CSI ? 2026 h` and `CSI ? 2026 l`).
+Terminals that support them, such as Windows Terminal, Konsole and kitty, draw the whole frame at once.
+Other terminals ignore the markers.
+
+## Cell size and leaving cleanly
+
+`TerminalRenderer` asks the operating system how tall a cell is compared with its width.
+If that fails or gives an odd answer, it assumes twice as tall as wide.
+The ratio keeps the picture in proportion until the crab's pixel size is known (see [decoding](decoding.md)).
+It also puts the box in the corner at the same visual distance from the top and from the right.
+
+When claudefm quits, however it ends (Ctrl+C, `SIGTERM`, `SIGHUP` or a crash), `TerminalRenderer.Restore` gives the terminal back to the shell: it leaves the alternate screen, shows the cursor again and turns off focus reporting.
+
+## The wall
+
+Sometimes there is no live picture: while connecting, after a dropped connection and right after a resize.
+A blank screen would look broken, so `Stage` shows a shimmering wall of the stream's hatching characters in a few shades of grey.
+A few cells change in every step, which shows that claudefm is alive and costs almost no data.
+
+The wall takes the paper and ink colours of the latest video frame, and light paper with dark ink before the first frame, so the change to video looks smooth.
+
+## Layers and transitions
+
+The screen shows one of two layers: `Video` or `Wall`.
+The main loop gives `Stage` the newest frame for each layer in use and says which layer should be shown.
+`Stage` handles every change between them.
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Wall
+    Wall --> Video: dissolve
+    Video --> Wall: dissolve
+```
+
+A layer replaces its wall only once a fresh frame has arrived for it after it was asked for.
+This stops an old video frame, from before a dropped connection, from flashing up.
+
+Changes use `Dissolve`: each cell switches from the old layer to the new one at its own random moment, and both layers keep moving underneath.
+
+## Resizing
+
+After a resize the old picture no longer fits the screen.
+`Stage` switches to the wall at once at the new size and dissolves into the right layer as soon as a frame of that size arrives.
+
+## Connecting and reconnecting
+
+While connecting or reconnecting, the wall stays on screen.
+The box in the corner shows `Connecting...` or the error message instead of the track title.
+
+## Focus
+
+When the terminal loses focus, `Stage` stops the wall's shimmer and leaves the layer as it is until focus returns.

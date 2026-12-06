@@ -1,4 +1,5 @@
 using ClaudeFm;
+using Spectre.Console.Cli;
 
 if (args is ["-v" or "--version"])
 {
@@ -6,12 +7,20 @@ if (args is ["-v" or "--version"])
     return 0;
 }
 
-await Console.Error.WriteLineAsync("Usage: claudefm --version");
-return 1;
+var app = new CommandApp<PlayCommand>()
+    .WithDescription("Plays the Claude FM live stream in the terminal, the video drawn as ASCII art.\nKeys: q quit, + and - volume, m mute.");
+app.Configure(config =>
+{
+    config.SetApplicationName("claudefm");
+    config.UseStrictParsing();
+    config.SetApplicationVersion(typeof(PlayCommand).Assembly.GetName().Version?.ToString() ?? "");
+    config.AddExample("--fps", "10");
+});
+return await app.RunAsync(args);
 
 static string Version()
 {
-    var version = typeof(FFmpegLoader).Assembly.GetName().Version;
+    var version = typeof(PlayCommand).Assembly.GetName().Version;
     try
     {
         FFmpegLoader.Init();
