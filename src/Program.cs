@@ -12,6 +12,8 @@ var app = new CommandApp<PlayCommand>()
 app.Configure(config =>
 {
     config.SetApplicationName("claudefm");
+    config.AddCommand<TestCommand>("test").IsHidden();
+    config.AddCommand<RecordCommand>("record").IsHidden();
     config.UseStrictParsing();
     config.SetApplicationVersion(typeof(PlayCommand).Assembly.GetName().Version?.ToString() ?? "");
     config.AddExample("--fps", "10");

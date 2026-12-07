@@ -1,6 +1,6 @@
 # Contributing
 
-How to build claudefm.
+How to build claudefm and run the tests.
 To understand how claudefm works, see [docs/design](docs/design/README.md).
 
 ## Prerequisites
@@ -8,7 +8,24 @@ To understand how claudefm works, see [docs/design](docs/design/README.md).
 - The [.NET 10 SDK](https://dotnet.microsoft.com/download).
 - For `build.sh`: `curl`, `tar` and `xz`, plus `unzip` when building for Windows.
   `build.ps1` uses the `curl.exe` and `tar.exe` shipped with Windows.
-- For `dotnet run` on Linux: the system FFmpeg 9 shared libraries and PulseAudio or PipeWire.
+- For `dotnet run` and `dotnet test` on Linux: the system FFmpeg 9 shared libraries and PulseAudio or PipeWire.
+- Python 3 with `numpy` and `Pillow` for the scripts in `tools/`:
+  - `ffmpeg` on `PATH` for scripts that read recordings.
+- Scripts that render text (`sheet.py`) expect DejaVu Sans Mono at `/usr/share/fonts/TTF/DejaVuSansMono.ttf`.
+- A folder of test recordings for the render test.
+  The maintainer's recordings are not public, because they contain frames of someone else's stream.
+  Record your own with `claudefm record` (see [Recording new clips](#recording-new-clips)) and point `CLAUDEFM_CLIPS` at the folder:
+
+```bash
+mkdir ../claudefm-clips
+claudefm record ../claudefm-clips/loop1.ts
+export CLAUDEFM_CLIPS=../claudefm-clips
+```
+
+`tests/baseline.json` holds the values for the maintainer's recordings.
+With your own, run `claudefm test --update` once before your change to measure a baseline of your own, and leave that change to `tests/baseline.json` out of your commit.
+
+In the commands below, `CLIPS` stands for that folder and `claudefm` for a release build or `dotnet run -c Release --project src --`.
 
 ## Building
 
@@ -29,14 +46,80 @@ Pass `--all` to `build.sh` or `-All` to `build.ps1` to build both platforms.
 Release builds unpack their libraries on first start (see [FFmpeg](docs/usage.md#ffmpeg)).
 Both build scripts delete libraries unpacked by earlier builds.
 
+## Unit tests
+
+```bash
+dotnet test
+```
+
+The unit tests need the system FFmpeg 9 shared libraries, because `ResampleTests` loads FFmpeg.
+They do not need the private recordings.
+They cover the two networks, `ScrollFollow.Resample` and panning.
+
+## Render test
+
+The render test runs every recording through the full video pipeline without a terminal or audio output and scores the drawn crab.
+Run it before and after changes to the picture:
+
+```bash
+dotnet run -c Release --project src -- test
+```
+
+Each clip runs at `58x55` and `120x34` cells.
+The results are printed next to the values in `tests/baseline.json`, green when better and red when worse.
+The run fails when a metric other than `ms` worsens by more than 10%.
+`ms` only warns, in yellow, at 30%.
+
+### Metrics
+
+Every metric except `ms` skips the start of each clip:
+
+- `held`: percentage of frames where no crab grid was read (a clip without a crab reports 100).
+- `flicker`: percentage of squares around the crab that change from frame to frame.
+  Stream animation contributes too, so compare only against baseline.
+- `wobble`: percentage of crab-coloured cells that change between frames.
+- `ghost`: cells per frame next to the drawn crab showing a crab colour outside the crab.
+- `halo`: cells per frame where the scene behind the crab fell back to the plain background colour.
+- `dropout`: how often a part of the crab, such as a stick or page, drops out and reappears.
+- `ms`: process CPU time per frame, decoding included.
+
+### Options
+
+- `--only NAME`: run only clips whose file name contains `NAME`.
+- `--size 58x55`: override the terminal sizes (comma-separated).
+- `--update`: write the measured values to `tests/baseline.json`.
+  Use this when a change improves the output or when adding a clip or size, and commit `tests/baseline.json` with your change.
+- `--sheets DIR`: save 12 frames from the middle of each clip and size as JSON.
+  Run `python3 tools/sheet.py DIR --clips CLIPS` to render one PNG contact sheet per clip and size with the source frame first.
+- `--dump DIR`: save every frame's samples, cells, crop and crab reading.
+  Dumping slows the run, so `ms` is not comparable to baseline.
+
+The command exits with 2 when it cannot run (for example, missing clips or baseline file) and with 1 when a metric regresses, a clip has no baseline entry or a clip fails to decode.
+
+### Recording new clips
+
+`claudefm record FILE.ts` saves 20 seconds of the 1080p video without audio and without re-encoding.
+Pass `--seconds N` for another length, `--input` for another stream and `--from-start` to begin at the oldest segment still in the live playlist.
+
+Claude FM plays a loop of a few minutes and switches loops through the day.
+To cut four clips from a new loop, record more than one full loop and run `scenes.py`:
+
+```bash
+dotnet run --project src -- record long.ts --seconds 210
+python3 tools/scenes.py long.ts CLIPS
+```
+
+`scenes.py` skips cutting if `CLIPS` already holds a recording of that loop.
+
 ## Pull requests
 
 Keep each pull request to one topic.
 State what it changes on screen, in CPU use or in terminal output.
+For changes that affect the picture or rendering, include `claudefm test` output from before and after.
 
 ## Repository layout
 
-- `src/`: the player.
+- `src/`: the player and hidden developer commands.
   - `Program.cs`: CLI entry point.
   - `PlayCommand.cs`: playback options.
   - `Player.cs`: main loop, keys, focus and reconnecting.
@@ -66,9 +149,15 @@ State what it changes on screen, in CPU use or in terminal output.
   - `Wall.cs`: wall, dissolves and stage.
   - `VolumeStore.cs`: saved volume file.
   - `WindowPin.cs`: always-on-top and border toggling.
+  - `TestCommand.cs`: hidden `test` command.
+  - `RenderTest.cs`: render test runner and metrics.
+  - `RecordCommand.cs`: hidden `record` command.
   - `ascii.json`: generated scene character templates.
   - `ticker.json`: generated title ticker templates.
   - `ClaudeFm.csproj`: .NET project file.
+- `tools/`: sheet and clip scripts.
+- `tests/ClaudeFm.Tests/`: unit tests.
+- `tests/baseline.json`: render test baseline.
 - `docs/`: [usage](docs/usage.md), [how-to](docs/how-to.md) and [design](docs/design/README.md).
 - `build.sh`, `build.ps1`: release build scripts.
 - `native/`, `dist/`: build outputs (not committed).

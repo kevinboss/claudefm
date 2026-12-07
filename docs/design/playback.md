@@ -87,6 +87,9 @@ A short wait at startup and between changes stops it from flipping back and fort
 
 A single late frame is decoded so later frames can still be decoded from it, but it is not analysed.
 
+`AnalysisRate` needs the audio clock.
+`claudefm test` has no audio, so it analyses every frame at the configured rate.
+
 ## Threads
 
 Each thread waits on only one thing, so a slow download, heavy analysis or a blocked audio write holds up just its own stage (see [from stream to screen](README.md#from-stream-to-screen)).
