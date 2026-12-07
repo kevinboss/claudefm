@@ -21,6 +21,10 @@ sealed class PlayCommand : AsyncCommand<PlayCommand.Settings>
         [DefaultValue(15.0)]
         public double Fps { get; init; } = 15;
 
+        [CommandOption("--stats <FILE>")]
+        [Description("Write per-frame timing as CSV to FILE")]
+        public string? Stats { get; init; }
+
         /// <summary>Checks that --fps is 1 to 60.</summary>
         public override ValidationResult Validate()
         {
@@ -31,5 +35,5 @@ sealed class PlayCommand : AsyncCommand<PlayCommand.Settings>
 
     /// <summary>Runs the player with the parsed settings and returns its exit code.</summary>
     public override Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken) =>
-        Player.RunAsync(settings.Input, settings.SoftwareDecoding, settings.Fps);
+        Player.RunAsync(settings.Input, settings.SoftwareDecoding, settings.Fps, settings.Stats);
 }

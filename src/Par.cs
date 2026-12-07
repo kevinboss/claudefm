@@ -33,9 +33,15 @@ static class Par
         double extra = Interlocked.Exchange(ref _credit, 0) * 1000.0 / Stopwatch.Frequency;
         double serial = wall + extra;
         _smoothed = _smoothed == 0 ? serial : _smoothed + Smoothing * (serial - _smoothed);
+        bool before = _parallel;
         if (_parallel) { if (_smoothed < DownAt * intervalMs) _parallel = false; }
         else if (_smoothed > UpAt * intervalMs) _parallel = true;
+        if (_parallel != before) Stats.ParSwitch(_parallel, _smoothed);
     }
+
+    public static bool IsParallel => _parallel;
+
+    public static double Smoothed => _smoothed;
 
     /// <summary>
     /// Runs <paramref name="body"/> for 0 to <paramref name="count"/> - 1 on the calling thread, or spread over at most

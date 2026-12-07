@@ -40,6 +40,7 @@ sealed class AnalysisRate(double fps)
         else if (_smoothed < faster) level--;
         if (level == _level) return;
         (_level, _changed) = (level, now);
+        Stats.Event("rate", Fps, _smoothed);
     }
 
     double Interval(int level) => 1000 / (fps * Shares[level]);

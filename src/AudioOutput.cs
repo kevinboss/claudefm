@@ -172,6 +172,7 @@ public abstract class AudioOutput : IDisposable
             bool failed, finish;
             lock (_queueLock)
             {
+                if (!_stopping && _queue.Count == 0 && !_finishing && _written > 0) Stats.Underrun();
                 while (!_stopping && (_queue.Count == 0 && !_finishing || _reopening)) Monitor.Wait(_queueLock);
                 if (_stopping) return;
                 finish = _queue.Count == 0;

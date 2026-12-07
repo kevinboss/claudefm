@@ -29,11 +29,22 @@ static class Player
     static string TitlePending => (Environment.TickCount64 / 400 % 3) switch { 0 => ".  ", 1 => ".. ", _ => "..." };
 
     /// <summary>
-    /// Plays a YouTube id or URL, a local file or an HLS URL until the user quits or a local file ends. Returns the
-    /// exit code: 0 after a normal run, 1 when FFmpeg or the audio output cannot be opened, the first connection fails,
-    /// a local file cannot be read to its end or the audio output cannot be opened again after it failed.
+    /// Plays a YouTube id or URL, a local file or an HLS URL until the user quits or a local file ends, and writes the
+    /// timing statistics to <paramref name="statsFile"/> when it is given. Returns the exit code: 0 after a normal run,
+    /// 1 when FFmpeg or the audio output cannot be opened, the first connection fails, a local file cannot be read to
+    /// its end or the audio output cannot be opened again after it failed.
     /// </summary>
-    public static async Task<int> RunAsync(string input, bool softwareDecoding, double fps)
+    public static async Task<int> RunAsync(string input, bool softwareDecoding, double fps, string? statsFile = null)
+    {
+        try
+        {
+            if (statsFile != null) Stats.Open(statsFile);
+            return await PlayAsync(input, softwareDecoding, fps);
+        }
+        finally { Stats.Close(); }
+    }
+
+    static async Task<int> PlayAsync(string input, bool softwareDecoding, double fps)
     {
         try { FFmpegLoader.Init(); }
         catch (Exception e)
@@ -57,7 +68,7 @@ static class Player
         WindowPin.Initialize();
         string? status = "Connecting...";
         (string, bool)[][]? bar = null;
-        (bool, float, bool, string?, string?, int) barInputs = default;
+        (bool, float, bool, string?, string?, int, string?) barInputs = default;
         var quit = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; quit.Cancel(); };
         Console.TreatControlCAsInput = true;
@@ -68,7 +79,7 @@ static class Player
         AppDomain.CurrentDomain.UnhandledException += (_, _) => TerminalRenderer.Restore();
 
         var target = new VideoTarget { Fps = fps, HardwareDecoding = !softwareDecoding };
-        bool focused = true;
+        bool focused = true, overlay = false;
         UpdateBar(null);
         void ShowVideo() => target.Visible = Volatile.Read(ref focused);
 
@@ -122,6 +133,7 @@ static class Player
                         WindowPin.ToggleBorder();
                         Volatile.Write(ref checkSize, true);
                         break;
+                    case 'd' or 'D': Volatile.Write(ref overlay, !Volatile.Read(ref overlay)); break;
                 }
             }
         }) { IsBackground = true };
@@ -154,10 +166,11 @@ static class Player
 
         void UpdateBar(string? title)
         {
-            var inputs = (audio.Muted, audio.Volume, WindowPin.OnTop, title, status, screen.Columns);
+            string? overlayText = Volatile.Read(ref overlay) ? Stats.Overlay : null;
+            var inputs = (audio.Muted, audio.Volume, WindowPin.OnTop, title, status, screen.Columns, overlayText);
             if (bar != null && inputs.Equals(barInputs)) return;
             barInputs = inputs;
-            bar = ControlBar(audio, title, status, screen.Columns);
+            bar = ControlBar(audio, title, status, screen.Columns, overlayText);
             screen.SetBar(bar);
         }
 
@@ -192,7 +205,7 @@ static class Player
             return WindowPin.OnTop ? [("bo", false), ("t", true), ("tom | ", false)] : [("t", true), ("op | ", false)];
         }
 
-        static (string, bool)[][] ControlBar(AudioOutput audio, string? title, string? status, int columns)
+        static (string, bool)[][] ControlBar(AudioOutput audio, string? title, string? status, int columns, string? overlay)
         {
             (string, bool)[] controls =
             [
@@ -204,9 +217,10 @@ static class Player
             ];
             int room = columns - 6 - " ♫ ".Length - 1;
             var text = status ?? title;
-            if (text == null || room < 8) return [controls];
+            (string, bool)[][] extra = overlay == null ? [] : [[(overlay, false)]];
+            if (text == null || room < 8) return [.. extra, controls];
             if (text.Length > room) text = TerminalRenderer.Cut(text, room - 1).TrimEnd() + "…";
-            return [status != null ? [($" {text} ", false)] : [(" ", false), ("♫", true), ($" {text} ", false)], controls];
+            return [.. extra, status != null ? [($" {text} ", false)] : [(" ", false), ("♫", true), ($" {text} ", false)], controls];
         }
 
         async Task<string?> RunSession()
@@ -242,6 +256,7 @@ static class Player
             double wallBase = double.NaN;
             double smoothed = double.NaN;
             double lastWall = 0;
+            double waitedMs = 0;
             Stopwatch? ended = null, playedOut = null;
 
             try
@@ -300,11 +315,21 @@ static class Player
 
                     UpdateBar(videoDecoder.Title ?? TitlePending);
                     stage.Paused = !Volatile.Read(ref focused);
+                    long draws = screen.Draws;
                     double waitMs = Math.Clamp(stage.Show(Layer.Video, view), MinWaitMs, MaxWaitMs);
+                    if (show != null && show.View == view && screen.Draws != draws)
+                    {
+                        var (build, write, bytes, cells) = screen.LastDraw;
+                        Stats.Draw(show.Pts, clock, rawClock, target.Due, build, write, bytes, cells, waitedMs);
+                        waitedMs = 0;
+                    }
+                    Stats.Tick(audio.QueuedSeconds, Volatile.Read(ref overlay));
                     if (target.Visible && !double.IsNaN(target.Due) && frames.TryPeek(out var head) && head != null && !double.IsNaN(head.Pts))
                         waitMs = Math.Min(waitMs, Math.Clamp((head.Pts - target.Due) * 1000, MinWaitMs, MaxWaitMs));
+                    long waitStart = Stopwatch.GetTimestamp();
                     try { await wake.WaitAsync(TimeSpan.FromMilliseconds(waitMs), session.Token); }
                     catch (OperationCanceledException) { }
+                    waitedMs += Stats.Ms(Stopwatch.GetTimestamp() - waitStart);
                 }
                 return "cancelled";
             }

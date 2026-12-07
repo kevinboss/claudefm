@@ -111,6 +111,24 @@ python3 tools/scenes.py long.ts CLIPS
 
 `scenes.py` skips cutting if `CLIPS` already holds a recording of that loop.
 
+## Timing statistics
+
+To diagnose late or dropped frames:
+
+1. Run `claudefm --stats run.csv`.
+   It writes rows for every analysed frame (`A`), drawn frame (`D`), one-second summary (`S`) and event (`E`, such as a resize or rate change).
+   Comment lines at the top list the columns.
+2. Summarise the log with `python3 tools/stats.py run.csv`.
+   It prints timing distributions and lists the gaps between drawn frames that are longer than 100 ms, with the events before each.
+   `--gap MS` sets the gap length, `--window SECONDS` how far back to look and `--max N` how many gaps to list.
+
+While claudefm runs, press `d` to toggle a live timing line above the box in the corner.
+
+On Windows, `tools\record-stats.ps1` does the same in one step.
+It builds claudefm, runs it with `--stats` and any extra arguments you pass, and commits the CSV and a `.txt` file of terminal and system details to the `stats` branch of a git repository of your own.
+It uses `claudefm-clips` next to this repository unless you pass `-Clips PATH`, and clones it from `-ClipsUrl URL` when the folder is missing.
+The script pushes the branch when the repository has a remote.
+
 ## Pull requests
 
 Keep each pull request to one topic.
@@ -147,6 +165,7 @@ For changes that affect the picture or rendering, include `claudefm test` output
   - `NowPlaying.cs`: title ticker reader.
   - `TerminalRenderer.cs`: diffed terminal output and corner box.
   - `Wall.cs`: wall, dissolves and stage.
+  - `Stats.cs`: `--stats` CSV logging and the `d` timing line.
   - `VolumeStore.cs`: saved volume file.
   - `WindowPin.cs`: always-on-top and border toggling.
   - `TestCommand.cs`: hidden `test` command.
@@ -155,7 +174,7 @@ For changes that affect the picture or rendering, include `claudefm test` output
   - `ascii.json`: generated scene character templates.
   - `ticker.json`: generated title ticker templates.
   - `ClaudeFm.csproj`: .NET project file.
-- `tools/`: sheet and clip scripts.
+- `tools/`: sheet, clip and stats scripts.
 - `tests/ClaudeFm.Tests/`: unit tests.
 - `tests/baseline.json`: render test baseline.
 - `docs/`: [usage](docs/usage.md), [how-to](docs/how-to.md) and [design](docs/design/README.md).

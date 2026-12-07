@@ -50,13 +50,23 @@ public sealed unsafe class MediaDecoder : IDisposable
     bool _panelVisible;
     readonly System.Collections.Concurrent.BlockingCollection<(byte[] Gray, bool Visible)> _panelReadings = new(16);
 
+    static bool Receive(AVCodecContext* ctx, AVFrame* frame, out long ticks)
+    {
+        long start = Stopwatch.GetTimestamp();
+        bool ok = ffmpeg.avcodec_receive_frame(ctx, frame) >= 0;
+        ticks = Stopwatch.GetTimestamp() - start;
+        return ok;
+    }
+
     void ReadPanel()
     {
         try
         {
             foreach (var (gray, visible) in _panelReadings.GetConsumingEnumerable(_ct))
             {
+                long t = Stopwatch.GetTimestamp();
                 _nowPlaying!.Update(gray, visible);
+                Stats.Title(Stopwatch.GetTimestamp() - t);
             }
         }
         catch (Exception e) { Debug.WriteLine(e); }
@@ -230,6 +240,7 @@ public sealed unsafe class MediaDecoder : IDisposable
                 {
                     if (vctx->hw_device_ctx != null && (_failedTransfers >= MaxHardwareFailures || _failedSends >= MaxHardwareFailures))
                     {
+                        Stats.Event("software", _failedTransfers, _failedSends);
                         ffmpeg.avcodec_free_context(&vctx);
                         vctx = OpenCodec(fmt->streams[vi], threads: 2);
                         ctx = vctx;
@@ -261,15 +272,20 @@ public sealed unsafe class MediaDecoder : IDisposable
                     }
                 }
 
+                long sendStart = Stopwatch.GetTimestamp();
                 rc = ffmpeg.avcodec_send_packet(ctx, flush ? null : pkt);
                 ffmpeg.av_packet_unref(pkt);
+                long sendTicks = Stopwatch.GetTimestamp() - sendStart;
                 bool sent = rc >= 0 || rc == ffmpeg.AVERROR(ffmpeg.EAGAIN);
                 if (ctx == vctx && !flush && vctx->hw_device_ctx != null) _failedSends = sent ? 0 : _failedSends + 1;
                 if (!sent) continue;
 
-                while (ffmpeg.avcodec_receive_frame(ctx, frame) >= 0)
+                while (Receive(ctx, frame, out long receiveTicks))
                 {
                     long frameStart = Stopwatch.GetTimestamp();
+                    double decodeMs = Stats.Ms(sendTicks + receiveTicks);
+                    sendTicks = 0;
+                    long crabTicks = 0, sceneTicks = 0, scrollTicks = 0;
                     var ts = frame->best_effort_timestamp;
                     if (ctx == vctx)
                     {
@@ -316,6 +332,7 @@ public sealed unsafe class MediaDecoder : IDisposable
                         }
                         if (at < _target.Due - LateSeconds || !ToSoftware(frame, software))
                         {
+                            if (at < _target.Due - LateSeconds) Stats.Skip();
                             ffmpeg.av_frame_unref(frame);
                             continue;
                         }
@@ -332,8 +349,10 @@ public sealed unsafe class MediaDecoder : IDisposable
                             (searchSrcW, searchSrcH, searchSrcFmt) = (frame->width, frame->height, (AVPixelFormat)frame->format);
                         }
                         var search = Buffer(ref searchBuffer, CrabTracker.SearchWidth * CrabTracker.SearchHeight * 3);
+                        long crabStart = Stopwatch.GetTimestamp();
                         Scale(swsSearch, frame, search, CrabTracker.SearchWidth);
                         tracker.Update(search);
+                        crabTicks += Stopwatch.GetTimestamp() - crabStart;
 
                         int fullW = frame->width, fullH = frame->height;
                         double measured = spriteReader.MeasuredPitch();
@@ -341,6 +360,7 @@ public sealed unsafe class MediaDecoder : IDisposable
                         double cellRatio = columnPx > 0 ? 2.0 : view.CellRatio;
                         var (cx, cy, cw, ch, fx, fy) = tracker.Crop(frame->width, frame->height, view.Cols, view.Rows, cellRatio, step, columnPx);
                         CrabSprite? sprite = null;
+                        crabStart = Stopwatch.GetTimestamp();
                         if (tracker.Box != null && cw >= 16 && ch >= 16)
                         {
                             AVFrame* part = ffmpeg.av_frame_clone(frame);
@@ -379,8 +399,10 @@ public sealed unsafe class MediaDecoder : IDisposable
                         }
                         else if (tracker.Box is { } now && lastSprite != null && lastBox is { } then && ++lastSpriteAge <= SpriteHold)
                             (sprite, heldSprite) = (lastSprite.Moved((now.X0 + now.X1 - then.X0 - then.X1) / 2 * fullW, (now.Y0 + now.Y1 - then.Y0 - then.Y1) / 2 * fullH), true);
+                        crabTicks += Stopwatch.GetTimestamp() - crabStart;
 
                         var spec = FrameSpec.Fit(view.Cols, view.Rows, cellRatio, (double)cw / ch);
+                        long scrollStart = Stopwatch.GetTimestamp();
                         scroll.Measure(frame, cy + fy, ch, spec.ImageRows);
                         int extraW = Math.Min(2, fullW - cx - cw), extraH = Math.Min(2, fullH - cy - ch);
                         frame->crop_left = (ulong)cx;
@@ -412,6 +434,7 @@ public sealed unsafe class MediaDecoder : IDisposable
                             Scale(swsWide, frame, wide, frame->width);
                             scroll.Narrow(wide, frame->width, h, scaled, w, cw, fx);
                         }
+                        scrollTicks = Stopwatch.GetTimestamp() - scrollStart;
                         if (box.W > 0) Paint(scaled, w, box, Background(scaled, w, h, box, ref panelPixels));
                         if (!fills) EdgeFill.Extend(scaled, w, h, area, fw, fh, ox, oy);
                         var map = (cx + fx, cy + fy, (double)w / cw, (double)h / ch, (double)ox, (double)oy);
@@ -426,6 +449,7 @@ public sealed unsafe class MediaDecoder : IDisposable
                         lastSection = (map.Item1, map.Item2, cw, ch, spec);
                         bool[]? hidden = null, stale = null;
                         byte[]? behind = null;
+                        long sceneStart = Stopwatch.GetTimestamp();
                         if (sprite != null)
                             hidden = Hide(Buffer(ref hiddenBuffer, fw * fh), fw, fh, sprite, map, scroll.RowOffsets, heldSprite ? (area, tracker.Box!.Value, fullW, fullH) : null);
                         analyzer.Measure(area, hidden);
@@ -442,6 +466,7 @@ public sealed unsafe class MediaDecoder : IDisposable
                             memory.Fill(area, hidden!, behind, fw, fh, scroll.RowOffsets, oy, AsciiAnalyzer.SamplesX * (double)cw / w, analyzer.Background, at, stale);
                         }
                         var cells = analyzer.Analyze(area, spec.Cols, spec.Rows, hidden, behind);
+                        sceneTicks = Stopwatch.GetTimestamp() - sceneStart;
                         var drawn = _target.Measure ? new bool[spec.Cols * spec.Rows] : null;
                         var crabCells = sprite == null ? null : CrabDraw.Draw(cells, sprite, area, fw, map, CrabDraw.Place(sprite, map, ref drawnAt, SnapHold), drawn);
                         byte[]? dump = null;
@@ -455,9 +480,11 @@ public sealed unsafe class MediaDecoder : IDisposable
                             }
                         }
                         Par.End(1000 / _target.Fps);
-                        double totalMs = Stopwatch.GetElapsedTime(frameStart).TotalMilliseconds;
+                        long addStart = Stopwatch.GetTimestamp();
+                        double totalMs = Stats.Ms(addStart - frameStart);
                         if (paced) rate.Add(totalMs, at - _target.Due, clock.Elapsed.TotalSeconds);
                         _video!.Add(new VideoFrame(view, pts, cells) { Sprite = sprite, CrabCells = crabCells, Halo = drawn == null ? 0 : Outside(stale, fw, spec.Cols, drawn), Samples = dump, Drawn = drawn, Crop = (cx, cy, cw, ch), Map = map, RowOffsets = dump == null ? null : (double[])scroll.RowOffsets.Clone() }, dropOldest: ai >= 0, _ct);
+                        Stats.Analysis(pts, decodeMs, totalMs, Stats.Ms(crabTicks), Stats.Ms(sceneTicks), Stats.Ms(scrollTicks), Stats.Ms(Stopwatch.GetTimestamp() - addStart), _video.Count, packets.Span);
                     }
                     else
                     {

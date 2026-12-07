@@ -7,7 +7,7 @@ The decoder still has to decode all 30, because most frames in compressed video 
 
 Decoding 1080p video on the CPU keeps it busy all the time.
 `MediaDecoder` therefore uses the graphics chip to decode when FFmpeg supports it (see [hardware decoding](../usage.md#hardware-decoding)), and copies only the frames it analyses into main memory.
-If hardware decoding keeps failing, it falls back to the CPU for the rest of the session.
+If hardware decoding keeps failing, it falls back to the CPU for the rest of the session and notes the switch in `--stats`.
 
 ## Pixel formats
 

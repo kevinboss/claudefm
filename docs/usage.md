@@ -18,6 +18,7 @@ claudefm [input] [options]
 | --- | --- |
 | `--fps <N>` | Frames drawn per second, from 1 to 60. Default: 15. Claude FM streams at 30 fps, so values above 30 change nothing for it. |
 | `--software-decoding` | Decode video on the CPU instead of the graphics chip. See [Hardware decoding](#hardware-decoding). |
+| `--stats <FILE>` | Log per-frame timing statistics as CSV to `FILE`. See [CONTRIBUTING.md](../CONTRIBUTING.md#timing-statistics) for the columns and analysis script. |
 | `-h`, `--help` | Show options and exit. |
 | `-v`, `--version` | Print the claudefm version, the FFmpeg version and the folder FFmpeg was loaded from. |
 
@@ -46,6 +47,7 @@ Letter keys are case-insensitive.
 | `m` | Mute or unmute. |
 | `t` | Keep the terminal window on top of other windows, or stop. Works on Windows and under KDE Plasma. |
 | `b` | Remove the terminal window's frame and title bar, or restore them. Works under KDE Plasma. |
+| `d` | Show or hide a line of timing figures above the box in the corner. |
 
 `t` and `b` act on the focused window.
 Under KDE Plasma they need `dbus-send`, and `t` also needs `journalctl`.
@@ -68,6 +70,7 @@ volume 80% +/- | mute | top | border | quit
 
 Labels change with the state: `unmute` when muted and `bottom` when the window is kept on top.
 `top` and `border` appear only on systems that support them.
+Pressing `d` adds a third line of timing figures above the first line.
 
 claudefm reads the track title from the now-playing panel in the Claude FM video and hides that panel.
 Until it has read the title, the box shows animated dots.
@@ -119,6 +122,7 @@ When the terminal changes size, claudefm switches immediately to the wall at the
 | `~/.config/claudefm/volume` on Linux, `%APPDATA%\claudefm\volume` on Windows | Saved volume between runs. claudefm always starts unmuted. |
 | `~/.net/claudefm/` on Linux, `%TEMP%\.net\claudefm\` on Windows | Unpacked .NET runtime and FFmpeg libraries for self-contained builds, one folder per build. See [FFmpeg](#ffmpeg). |
 | `$XDG_RUNTIME_DIR/claudefm/`, `$XDG_CACHE_HOME/claudefm/` or `~/.cache/claudefm/` | Small KWin scripts for `t` and `b`, under KDE Plasma only. |
+| Path given to `--stats` | Per-frame timing log in CSV format. |
 
 ## Hardware decoding
 

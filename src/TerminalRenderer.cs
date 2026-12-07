@@ -74,6 +74,7 @@ public sealed class TerminalRenderer : IDisposable
         (c, r) = (Math.Max(c, 10), Math.Max(r, 3));
         if (c == _cols && r == _rows) return;
         (_cols, _rows) = (c, r);
+        Stats.Event("size", c, r);
         View = new ViewRequest(_cols, _rows, CellShape.HeightToWidth());
         _prevFg = new int[_cols * _rows];
         _prevBg = new int[_cols * _rows];
@@ -87,6 +88,8 @@ public sealed class TerminalRenderer : IDisposable
     /// <summary>Draws the cells of <paramref name="f"/>, and the bar if it changed or the screen was redrawn.</summary>
     public void Draw(VideoFrame f)
     {
+        long start = Stopwatch.GetTimestamp();
+        (_writeTicks, _bytes, _cellsSent) = (0, 0, 0);
         if (_fullRedraw)
         {
             Emit("\x1b[0m\x1b[2J");
@@ -102,7 +105,19 @@ public sealed class TerminalRenderer : IDisposable
         if (full || _barDirty) DrawBar();
         _fullRedraw = false;
         Flush();
+        long total = Stopwatch.GetTimestamp() - start;
+        LastDraw = (Stats.Ms(total - _writeTicks), Stats.Ms(_writeTicks), _bytes, _cellsSent);
+        Draws++;
     }
+
+    /// <summary>The number of <see cref="Draw"/> calls so far.</summary>
+    public long Draws { get; private set; }
+
+    /// <summary>Build time and write time in milliseconds, bytes written and cells sent by the last <see cref="Draw"/>.</summary>
+    public (double BuildMs, double WriteMs, long Bytes, int Cells) LastDraw { get; private set; }
+
+    long _writeTicks, _bytes;
+    int _cellsSent;
 
     /// <summary>
     /// Sets the floating bar's content to one or more lines of text segments; segments with Key set
@@ -178,6 +193,7 @@ public sealed class TerminalRenderer : IDisposable
                 _prevChar[idx] = ch; _prevFg[idx] = fg; _prevBg[idx] = bg;
 
                 WriteCell(row, col, ch, fg, bg, cursorRow, cursorCol);
+                _cellsSent++;
                 cursorRow = row;
                 cursorCol = col + 1;
             }
@@ -325,8 +341,11 @@ public sealed class TerminalRenderer : IDisposable
     {
         if (_buf.Length == BeginUpdate.Length) return;
         _buf.Write(EndUpdate);
+        long start = Stopwatch.GetTimestamp();
         _out.Write(_buf.GetBuffer(), 0, (int)_buf.Length);
         _out.Flush();
+        _writeTicks += Stopwatch.GetTimestamp() - start;
+        _bytes += _buf.Length;
         _buf.SetLength(0);
         _buf.Write(BeginUpdate);
     }
