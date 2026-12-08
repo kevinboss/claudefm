@@ -106,13 +106,14 @@ A coloured square that the fixed rules find and `CrabNet` rejects still counts a
 `CrabNet` learns from reference frames made offline from whole recordings.
 Looking at a whole clip, the reference tool can settle on one pixel size for each stretch with the same zoom and smooth the colours across neighbouring frames.
 That gives cleaner targets than a live reader could.
-Hand corrections fix what is left.
+Hand corrections fix what is left (see [crab reference frames](../../CONTRIBUTING.md#crab-reference-frames)).
 
 Thin details such as sticks and fishing lines cover few squares but are easy to see, so they count double in training.
 The price is an occasional stray block, and the gain is fewer missing lines.
 Training also penalises neighbouring squares that differ in colour where the reference has one colour, which keeps flat areas even.
 
 It is still weakest on thin parts without colour in rare poses, where the fixed rules step in, and on the exhaust behind the plane.
+For retraining steps, see [CONTRIBUTING.md](../../CONTRIBUTING.md#crab-network).
 
 ## Drawing the squares in place
 

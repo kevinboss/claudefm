@@ -1,0 +1,6 @@
+{
+  "note": "Light paper under dense dark ground texture. Colourless squares never join, so the dark ground stays out. The walking stick is a dark brown upright line in crab columns 59..65. The crab with hat, legs and stick stays inside crab squares 33..65 x 25..47 all clip; dark blocks outside are ground.",
+  "params": {"dark_min_sat": 20, "neutral": false, "gap_jump": false, "paper": [230, 229, 218],
+             "stick_boxes": [[59, 32, 65, 47, -255, 80]]},
+  "keep_box": [[0, 599, 33, 25, 65, 47]]
+}

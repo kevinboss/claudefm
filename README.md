@@ -11,6 +11,10 @@
 > This project is developed largely by AI agents, directed by a human who sets the goals and makes the decisions.
 > A human reviews the changes and checks the results, but does not read every line.
 
+<p align="center">
+  <img src="docs/claudefm-demo.gif" alt="claudefm demo">
+</p>
+
 A pixel-art re-rendering of the Claude FM stream.
 claudefm reads the live stream and converts it into pixel art rendered in your terminal.
 
@@ -66,4 +70,4 @@ claudefm loads them at run time so you can replace them; see [docs/usage.md](doc
 
 ## How to contribute
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) to build and test claudefm, and [docs/design](docs/design/README.md) for how claudefm turns the stream into terminal characters.
+See [CONTRIBUTING.md](CONTRIBUTING.md) to build, test and retrain the models, and [docs/design](docs/design/README.md) for how claudefm turns the stream into terminal characters.

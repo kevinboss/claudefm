@@ -8,7 +8,7 @@ The sound sets the timing of every frame.
 These pages explain why each part of claudefm works the way it does.
 For options and keys, see [usage](../usage.md).
 For common tasks, see the [how-to guides](../how-to.md).
-To build claudefm, see [CONTRIBUTING.md](../../CONTRIBUTING.md).
+To build or retrain models, see [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 ## From stream to screen
 

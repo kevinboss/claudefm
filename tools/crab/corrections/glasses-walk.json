@@ -1,0 +1,5 @@
+{
+  "note": "The book has a thin cream page close to the paper colour, so squares count as non-paper from 14 in RGB. Light squares are object only on the book (crab squares 45..54 x 24..31); elsewhere they are blends of the crab with the paper.",
+  "params": {"paper_gap": 14},
+  "light_box": [[0, 599, 45, 24, 54, 31]]
+}
