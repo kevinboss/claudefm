@@ -271,6 +271,9 @@ public sealed class TerminalRenderer : IDisposable
         return true;
     }
 
+    public const int PlainBackground = -2;
+    public const int PlainForeground = -2;
+
     static string Glyph(int codePoint) =>
         codePoint < 0x80 ? ((char)codePoint).ToString() : Rune.IsValid(codePoint) ? char.ConvertFromUtf32(codePoint) : "\uFFFD";
 
@@ -278,8 +281,8 @@ public sealed class TerminalRenderer : IDisposable
     {
         bool setFg = ch != ' ' && fg != curFg, setBg = bg != curBg;
         if (!setFg && !setBg) return "";
-        string? f = !setFg ? null : $"38;2;{(fg >> 16) & 255};{(fg >> 8) & 255};{fg & 255}";
-        string? b = !setBg ? null : $"48;2;{(bg >> 16) & 255};{(bg >> 8) & 255};{bg & 255}";
+        string? f = !setFg ? null : fg == PlainForeground ? "39" : $"38;2;{(fg >> 16) & 255};{(fg >> 8) & 255};{fg & 255}";
+        string? b = !setBg ? null : bg == PlainBackground ? "49" : $"48;2;{(bg >> 16) & 255};{(bg >> 8) & 255};{bg & 255}";
         if (setFg) curFg = fg;
         if (setBg) curBg = bg;
         return f != null && b != null ? $"\x1b[{f};{b}m" : $"\x1b[{f ?? b}m";

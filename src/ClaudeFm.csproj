@@ -34,6 +34,7 @@
     <EmbeddedResource Include="ticker.json" LogicalName="ClaudeFm.ticker.json" />
     <EmbeddedResource Include="glyphs.bin" LogicalName="ClaudeFm.glyphs.bin" />
     <EmbeddedResource Include="crab.bin" LogicalName="ClaudeFm.crab.bin" />
+    <EmbeddedResource Include="zen.bin" LogicalName="ClaudeFm.zen.bin" />
   </ItemGroup>
 
   <ItemGroup>

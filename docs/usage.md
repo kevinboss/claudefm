@@ -45,6 +45,7 @@ Letter keys are case-insensitive.
 | `+`, `=` | Raise volume by 5%. |
 | `-`, `_` | Lower volume by 5%. |
 | `m` | Mute or unmute. |
+| `z` | Turn [zen mode](#zen-mode) on or off. |
 | `t` | Keep the terminal window on top of other windows, or stop. Works on Windows and under KDE Plasma. |
 | `b` | Remove the terminal window's frame and title bar, or restore them. Works under KDE Plasma. |
 | `d` | Show or hide a line of timing figures above the box in the corner. |
@@ -65,10 +66,10 @@ The box in the top right corner normally has two lines:
 - The second line shows the volume and active keys, for example:
 
 ```
-volume 80% +/- | mute | top | border | quit
+volume 80% +/- | mute | top | border | zen | quit
 ```
 
-Labels change with the state: `unmute` when muted and `bottom` when the window is kept on top.
+Labels change with the state: `unmute` when muted, `bottom` when the window is kept on top and `unzen` in zen mode.
 `top` and `border` appear only on systems that support them.
 Pressing `d` adds a third line of timing figures above the first line.
 
@@ -100,6 +101,14 @@ claudefm waits 3 seconds and reconnects, and the picture returns once frames arr
 When the sound output fails, for example after PipeWire restarts or a headset is unplugged, claudefm reopens the default output and reconnects to the stream.
 The box reports this while it reconnects.
 
+### Zen mode
+
+Pressing `z` replaces the video with a looping animation of the meditating crab on the terminal's own background, fading through the wall.
+The crab is scaled down when the window is too small.
+
+In zen mode, video decoding stops while the sound keeps playing, and the box shows only the volume and keys.
+Pressing `z` again returns to the video through the wall once fresh video frames arrive.
+
 ### Focus
 
 While the terminal window is unfocused, claudefm stops decoding and drawing video while the sound keeps playing.
@@ -114,6 +123,7 @@ On Linux, focus reports reach claudefm as the keys `F3` (focus lost) and `PageUp
 ### Resizing
 
 When the terminal changes size, claudefm switches immediately to the wall at the new size until the first frame at that size is ready.
+In zen mode it shows the dark wall.
 
 ## Files
 

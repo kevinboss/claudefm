@@ -30,7 +30,7 @@ YouTube sends video and audio separately, so each has its own decoder thread.
 Local files use one thread for both.
 The video thread does most of the work and puts each finished frame in `FrameQueue`.
 The position of the sound device sets the clock, and the main loop takes a frame when the clock reaches its time.
-`Stage` handles video and the wall, and `TerminalRenderer` writes only the cells that changed.
+`Stage` handles video, the wall and zen mode, and `TerminalRenderer` writes only the cells that changed.
 Once a second the video decoder hands the now-playing panel to a `NowPlaying` thread, which reads the track title.
 
 ## The parts
@@ -41,4 +41,5 @@ Once a second the video decoder hands the now-playing panel to a `NowPlaying` th
 - [The crab](crab.md): how the crab keeps its pixel-art look.
 - [The title](title.md): how the track title is read from the video.
 - [The terminal](terminal.md): how frames reach the screen and how views change.
+- [Zen mode](zen.md): how the stored meditation loop works and how it is built.
 - [Performance](performance.md): how claudefm keeps CPU use low.

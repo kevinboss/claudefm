@@ -13,6 +13,7 @@ static class Player
     const double MinWaitMs = 1;
     const double MaxWaitMs = 50;
     const double SizeCheckSeconds = 0.25;
+    const int ZenMargin = 3;
     const int MaxAudioFailures = 5;
     const double PlayOutSeconds = 1;
 
@@ -68,7 +69,7 @@ static class Player
         WindowPin.Initialize();
         string? status = "Connecting...";
         (string, bool)[][]? bar = null;
-        (bool, float, bool, string?, string?, int, string?) barInputs = default;
+        (bool, float, bool, string?, string?, bool, int, string?) barInputs = default;
         var quit = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; quit.Cancel(); };
         Console.TreatControlCAsInput = true;
@@ -79,9 +80,10 @@ static class Player
         AppDomain.CurrentDomain.UnhandledException += (_, _) => TerminalRenderer.Restore();
 
         var target = new VideoTarget { Fps = fps, HardwareDecoding = !softwareDecoding };
-        bool focused = true, overlay = false;
-        UpdateBar(null);
-        void ShowVideo() => target.Visible = Volatile.Read(ref focused);
+        bool focused = true, zen = false, overlay = false;
+        UpdateBar(null, false);
+        ZenLoop? zenLoop = null;
+        void ShowVideo() => target.Visible = Volatile.Read(ref focused) && !Volatile.Read(ref zen);
 
         var sizeChecked = Stopwatch.StartNew();
         bool checkSize = false;
@@ -134,10 +136,18 @@ static class Player
                         Volatile.Write(ref checkSize, true);
                         break;
                     case 'd' or 'D': Volatile.Write(ref overlay, !Volatile.Read(ref overlay)); break;
+                    case 'z' or 'Z':
+                        Volatile.Write(ref zen, !Volatile.Read(ref zen));
+                        ShowVideo();
+                        break;
                 }
             }
         }) { IsBackground = true };
         inputThread.Start();
+
+        Stopwatch? zenClock = null;
+        int zenShown = -1;
+        ViewRequest? zenView = null;
 
         bool connected = false;
         int audioFailures = 0;
@@ -164,13 +174,13 @@ static class Player
             return 1;
         }
 
-        void UpdateBar(string? title)
+        void UpdateBar(string? title, bool zenOn)
         {
             string? overlayText = Volatile.Read(ref overlay) ? Stats.Overlay : null;
-            var inputs = (audio.Muted, audio.Volume, WindowPin.OnTop, title, status, screen.Columns, overlayText);
+            var inputs = (audio.Muted, audio.Volume, WindowPin.OnTop, title, status, zenOn, screen.Columns, overlayText);
             if (bar != null && inputs.Equals(barInputs)) return;
             barInputs = inputs;
-            bar = ControlBar(audio, title, status, screen.Columns, overlayText);
+            bar = ControlBar(audio, title, status, zenOn, screen.Columns, overlayText);
             screen.SetBar(bar);
         }
 
@@ -185,15 +195,34 @@ static class Player
             return screen.View;
         }
 
+        double OfferZen(ViewRequest view)
+        {
+            bool zenOn = Volatile.Read(ref zen);
+            if (!zenOn && !stage.Showing(Layer.Zen))
+            {
+                (zenClock, zenShown, zenView) = (null, -1, null);
+                return double.PositiveInfinity;
+            }
+            zenLoop ??= ZenLoop.Load();
+            zenClock ??= Stopwatch.StartNew();
+            double t = zenClock.Elapsed.TotalSeconds * zenLoop.Fps;
+            int index = (int)(t % zenLoop.Frames.Length);
+            if (index != zenShown || view != zenView || zenOn && !stage.Has(Layer.Zen))
+                stage.Offer(Layer.Zen, zenLoop.Draw(index, view.Cols, view.Rows, ZenMargin));
+            (zenShown, zenView) = (index, view);
+            return (Math.Floor(t) + 1 - t) * 1000 / zenLoop.Fps;
+        }
+
         async Task Idle(Task work)
         {
             _ = work.ContinueWith(_ => Wake(), TaskScheduler.Default);
             while (!work.IsCompleted && !quit.IsCancellationRequested)
             {
                 var view = CheckSize();
-                UpdateBar(null);
+                UpdateBar(null, Volatile.Read(ref zen));
                 stage.Paused = !Volatile.Read(ref focused);
-                double waitMs = stage.Show(Layer.Wall, view);
+                double waitMs = OfferZen(view);
+                waitMs = Math.Min(waitMs, stage.Show(Volatile.Read(ref zen) ? Layer.Zen : Layer.Wall, view));
                 try { await wake.WaitAsync(TimeSpan.FromMilliseconds(Math.Clamp(waitMs, MinWaitMs, MaxWaitMs)), quit.Token); }
                 catch (OperationCanceledException) { }
             }
@@ -205,7 +234,7 @@ static class Player
             return WindowPin.OnTop ? [("bo", false), ("t", true), ("tom | ", false)] : [("t", true), ("op | ", false)];
         }
 
-        static (string, bool)[][] ControlBar(AudioOutput audio, string? title, string? status, int columns, string? overlay)
+        static (string, bool)[][] ControlBar(AudioOutput audio, string? title, string? status, bool zenOn, int columns, string? overlay)
         {
             (string, bool)[] controls =
             [
@@ -213,6 +242,7 @@ static class Player
                 (audio.Muted ? "un" : "", false), ("m", true), ("ute | ", false),
                 .. TopKey(),
                 .. (WindowPin.CanRemoveBorder ? (ReadOnlySpan<(string, bool)>)[("b", true), ("order | ", false)] : []),
+                (zenOn ? "un" : "", false), ("z", true), ("en | ", false),
                 ("q", true), ("uit ", false),
             ];
             int room = columns - 6 - " ♫ ".Length - 1;
@@ -313,10 +343,13 @@ static class Player
                     if (show != null || !double.IsNaN(clock)) (connected, status) = (true, null);
                     if (!double.IsNaN(rawClock)) audioFailures = 0;
 
-                    UpdateBar(videoDecoder.Title ?? TitlePending);
+                    bool zenOn = Volatile.Read(ref zen);
+                    UpdateBar(zenOn ? null : videoDecoder.Title ?? TitlePending, zenOn);
+                    double waitMs = OfferZen(view);
                     stage.Paused = !Volatile.Read(ref focused);
+                    var want = zenOn ? Layer.Zen : Layer.Video;
                     long draws = screen.Draws;
-                    double waitMs = Math.Clamp(stage.Show(Layer.Video, view), MinWaitMs, MaxWaitMs);
+                    waitMs = Math.Clamp(Math.Min(waitMs, stage.Show(want, view)), MinWaitMs, MaxWaitMs);
                     if (show != null && show.View == view && screen.Draws != draws)
                     {
                         var (build, write, bytes, cells) = screen.LastDraw;

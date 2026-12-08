@@ -31,26 +31,43 @@ Sometimes there is no live picture: while connecting, after a dropped connection
 A blank screen would look broken, so `Stage` shows a shimmering wall of the stream's hatching characters in a few shades of grey.
 A few cells change in every step, which shows that claudefm is alive and costs almost no data.
 
-The wall takes the paper and ink colours of the latest video frame, and light paper with dark ink before the first frame, so the change to video looks smooth.
+`Stage` has a light wall for video and a dark wall for zen mode.
+The light wall takes the paper and ink colours of the latest video frame, and light paper with dark ink before the first frame, so the change to video looks smooth.
+The dark wall uses the terminal's own background with dim grey characters, so zen mode looks right on any background.
 
 ## Layers and transitions
 
-The screen shows one of two layers: `Video` or `Wall`.
+The screen shows one of four layers: `Video`, `Zen`, `Wall` (light) or `DarkWall`.
 The main loop gives `Stage` the newest frame for each layer in use and says which layer should be shown.
 `Stage` handles every change between them.
+
+Switching between video and zen mode always goes through the walls: first to the old layer's wall, then to the other wall, then to the new layer.
+The change from light to dark happens on the plain wall, because it would be jarring over live video.
 
 ```mermaid
 stateDiagram-v2
     direction LR
+    state "Light wall" as Wall
+    state "Dark wall" as DarkWall
+    state "Zen loop" as Zen
     [*] --> Wall
     Wall --> Video: dissolve
     Video --> Wall: dissolve
+    Wall --> DarkWall: fade
+    DarkWall --> Wall: fade
+    DarkWall --> Zen: dissolve
+    Zen --> DarkWall: dissolve
 ```
 
 A layer replaces its wall only once a fresh frame has arrived for it after it was asked for.
-This stops an old video frame, from before a dropped connection, from flashing up.
+This stops an old video frame, from before zen mode or before a dropped connection, from flashing up.
 
-Changes use `Dissolve`: each cell switches from the old layer to the new one at its own random moment, and both layers keep moving underneath.
+Most changes use `Dissolve`: each cell switches from the old layer to the new one at its own random moment, and both layers keep moving underneath.
+The change between the light and dark walls uses `Fade` instead, because a dissolve between light and dark would scatter harsh cells over the screen.
+`Fade` changes the colours gradually and switches the characters at random moments.
+
+claudefm cannot find out the terminal's background colour, so `Fade` blends towards a dark grey.
+On a terminal with a very different background, the fade to or from the dark wall ends with a small jump.
 
 ## Resizing
 

@@ -40,7 +40,7 @@ claudefm
 ```
 
 This starts the Claude FM live stream.
-Press `+` or `=` and `-` or `_` to change the volume, `m` to mute and `q` to quit.
+Press `+` or `=` and `-` or `_` to change the volume, `m` to mute, `z` for zen mode and `q` to quit.
 
 To play another YouTube live stream, a local file or an HLS playlist, pass it as the argument:
 

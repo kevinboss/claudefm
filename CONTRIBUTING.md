@@ -1,6 +1,6 @@
 # Contributing
 
-How to build claudefm and run the tests.
+How to build claudefm, run the tests and rebuild the zen loop.
 To understand how claudefm works, see [docs/design](docs/design/README.md).
 
 ## Prerequisites
@@ -54,7 +54,7 @@ dotnet test
 
 The unit tests need the system FFmpeg 9 shared libraries, because `ResampleTests` loads FFmpeg.
 They do not need the private recordings.
-They cover the two networks, `ScrollFollow.Resample` and panning.
+They cover the two networks, `ScrollFollow.Resample`, `zen.bin` and panning.
 
 ## Render test
 
@@ -129,6 +129,38 @@ It builds claudefm, runs it with `--stats` and any extra arguments you pass, and
 It uses `claudefm-clips` next to this repository unless you pass `-Clips PATH`, and clones it from `-ClipsUrl URL` when the folder is missing.
 The script pushes the branch when the repository has a remote.
 
+## Zen loop
+
+`src/zen.bin` holds the crab animation looped in zen mode.
+`claudefm zen` extracts it from `CLIPS/zen/meditate.ts`, a recording of the crab meditating under the tree:
+
+```bash
+dotnet run -c Release --project src -- zen CLIPS/zen/meditate.ts --from 2 --seconds 90
+```
+
+It finds the repeating period in that range and writes one period to `src/zen.bin`; `-o PATH` writes another file.
+Give it a range covering at least two full periods (the meditating crab repeats in under half a minute).
+Check the printed summary: it lists the poses, the loop span and the seam difference between the end and the start.
+
+To prepare a new recording, cut it from a longer `claudefm record` clip with `ffmpeg -c copy`.
+
+### File format
+
+`zen.bin` stores a palette followed by run-length encoded frames.
+Multi-byte fields are little-endian:
+
+| Field | Size |
+| --- | --- |
+| `ZEN1` | 4 bytes |
+| palette size P (1 to 255) | 1 byte |
+| palette (RGB) | 3 bytes per colour |
+| width and height in squares, frame count | 2 bytes each |
+| frames per second | 1 byte |
+| each frame, squares in row order | pairs of run length (1 to 255) and value |
+
+Value `0` is an empty square; `1` to `P` index the palette.
+`ZenLoop.Read` rejects files that violate this layout or have trailing bytes.
+
 ## Pull requests
 
 Keep each pull request to one topic.
@@ -164,13 +196,16 @@ For changes that affect the picture or rendering, include `claudefm test` output
   - `Pixels.cs`: SIMD pixel helpers.
   - `NowPlaying.cs`: title ticker reader.
   - `TerminalRenderer.cs`: diffed terminal output and corner box.
-  - `Wall.cs`: wall, dissolves and stage.
+  - `Wall.cs`: light and dark walls, dissolves, fades and stage.
+  - `ZenLoop.cs`: zen mode loop loader and renderer.
+  - `zen.bin`: embedded zen mode loop.
   - `Stats.cs`: `--stats` CSV logging and the `d` timing line.
   - `VolumeStore.cs`: saved volume file.
   - `WindowPin.cs`: always-on-top and border toggling.
   - `TestCommand.cs`: hidden `test` command.
   - `RenderTest.cs`: render test runner and metrics.
   - `RecordCommand.cs`: hidden `record` command.
+  - `ZenCommand.cs`: hidden `zen` command.
   - `ascii.json`: generated scene character templates.
   - `ticker.json`: generated title ticker templates.
   - `ClaudeFm.csproj`: .NET project file.

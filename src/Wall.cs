@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace ClaudeFm;
 
-enum Layer { Wall, Video }
+enum Layer { Wall, Video, Zen, DarkWall }
 
 sealed class Wall(int[] chars, Random rng)
 {
@@ -61,7 +61,14 @@ sealed class Wall(int[] chars, Random rng)
     }
 }
 
-sealed class Dissolve
+interface ITransition
+{
+    double Seconds { get; }
+
+    bool Compose(CellFrame from, CellFrame to, double elapsed, CellFrame output);
+}
+
+sealed class Dissolve : ITransition
 {
     readonly float[] _at;
 
@@ -93,21 +100,70 @@ sealed class Dissolve
     }
 }
 
+sealed class Fade : ITransition
+{
+    public const int Steps = 9, DefaultBackground = 0x1C1C1C, DefaultForeground = 0xCCCCCC;
+
+    readonly float[] _charAt;
+
+    /// <summary>Gives each of <paramref name="cells"/> cells a random time within <paramref name="seconds"/> to take over the character of the new wall.</summary>
+    public Fade(int cells, double seconds, Random rng)
+    {
+        _charAt = new float[cells];
+        for (int i = 0; i < cells; i++) _charAt[i] = (float)(rng.NextDouble() * seconds);
+        Seconds = seconds;
+    }
+
+    public double Seconds { get; }
+
+    /// <summary>
+    /// Writes into <paramref name="output"/> the cells of <paramref name="from"/> and <paramref name="to"/> mixed
+    /// evenly at one of <see cref="Steps"/> steps for <paramref name="elapsed"/> seconds: the background and the
+    /// character colour of every cell move together from the colours of <paramref name="from"/> to those of
+    /// <paramref name="to"/>, and each cell changes its character at a random time. A plain background counts as
+    /// <see cref="DefaultBackground"/> while it is mixed. The first step is <paramref name="from"/> and the end is
+    /// <paramref name="to"/> as it is. Returns true at the end.
+    /// </summary>
+    public bool Compose(CellFrame from, CellFrame to, double elapsed, CellFrame output)
+    {
+        int step = (int)(elapsed / Seconds * Steps);
+        if (step >= Steps) step = Steps;
+        for (int i = 0; i < _charAt.Length; i++)
+        {
+            if (step <= 0 || step >= Steps)
+            {
+                var src = step <= 0 ? from : to;
+                output.Chars[i] = src.Chars[i];
+                output.Fg[i] = src.Fg[i];
+                output.Bg[i] = src.Bg[i];
+                continue;
+            }
+            float t = step / (float)Steps;
+            output.Chars[i] = elapsed >= _charAt[i] ? to.Chars[i] : from.Chars[i];
+            output.Fg[i] = Wall.Mix(Resolve(from.Fg[i], DefaultForeground), Resolve(to.Fg[i], DefaultForeground), t);
+            output.Bg[i] = Wall.Mix(Resolve(from.Bg[i], DefaultBackground), Resolve(to.Bg[i], DefaultBackground), t);
+        }
+        return step >= Steps;
+    }
+
+    static int Resolve(int colour, int plain) => colour < 0 ? plain : colour;
+}
+
 sealed class Stage
 {
-    const double WallFps = 15, IntoWall = 0.4, OutOfWall = 0.75;
-    const int DefaultPaper = 0xE4E2DC, DefaultInk = 0x3A3A3A;
+    const double WallFps = 15, IntoWall = 0.4, OutOfWall = 0.75, BetweenWalls = 0.6;
+    const int DefaultPaper = 0xE4E2DC, DefaultInk = 0x3A3A3A, DarkLow = 0x101010, DarkHigh = 0x707070;
     const int MinContrast = 60;
 
     readonly TerminalRenderer _screen;
     readonly Random _rng = new();
-    readonly Wall _wall;
+    readonly Wall _wall, _darkWall;
     readonly HashSet<int> _scene;
-    readonly CellFrame?[] _content = new CellFrame?[2];
-    readonly bool[] _fresh = new bool[2];
+    readonly CellFrame?[] _content = new CellFrame?[4];
+    readonly bool[] _fresh = new bool[4];
     readonly Stopwatch _clock = Stopwatch.StartNew();
     Layer _shown = Layer.Wall, _from;
-    Dissolve? _dissolve;
+    ITransition? _dissolve;
     double _dissolveStart, _nextTick;
     bool _dirty;
     ViewRequest? _view;
@@ -119,6 +175,7 @@ sealed class Stage
         _screen = screen;
         _scene = [.. chars];
         _wall = new Wall(chars, _rng);
+        _darkWall = new Wall(chars, _rng);
     }
 
     public bool Paused { get; set; }
@@ -131,15 +188,19 @@ sealed class Stage
         if (layer == _shown) _dirty = true;
     }
 
+    /// <summary>True while <paramref name="layer"/> is on screen, alone or as one side of a dissolve or fade.</summary>
+    public bool Showing(Layer layer) => _shown == layer || _dissolve != null && _from == layer;
+
     /// <summary>True when a picture of <paramref name="layer"/> was offered while the layer was wanted and has the current size.</summary>
     public bool Has(Layer layer) => _fresh[(int)layer] && Content(layer) != null;
 
     /// <summary>
     /// Moves the picture area one step towards <paramref name="want"/> at the size of <paramref name="view"/> and draws
-    /// what changed. The video shows once a frame was offered for it while it was wanted; until then the wall, in the
-    /// scene's colours, stands in. Every change between the two is a dissolve. A change of size starts over with the
-    /// wall at the new size, without a transition, and dissolves into the first picture of the new size. Returns the
-    /// milliseconds until the next step is due, or infinity when nothing is pending.
+    /// what changed. A layer other than the wall shows once a picture was offered for it while it was wanted; until
+    /// then the wall stands in. The wall is light, in the scene's colours, next to the video and dark, on the
+    /// terminal's own background, next to zen mode; a change between the two is a fade from one
+    /// wall to the other, and every other change is a dissolve. A change of size starts over with the wall at the new size, without a transition, and dissolves into the first picture of the new size. Returns the milliseconds until the next step is due, or infinity when nothing is
+    /// pending.
     /// </summary>
     public double Show(Layer want, ViewRequest view)
     {
@@ -151,29 +212,36 @@ sealed class Stage
         {
             _view = view;
             _composed = new CellFrame(view.Cols, view.Rows);
-            (_shown, _dissolve) = (Layer.Wall, null);
-            ResetWall();
+            (_shown, _dissolve) = (Resting(want), null);
+            ResetWall(Layer.Wall);
+            ResetWall(Layer.DarkWall);
             _nextTick = now;
         }
 
         if (_dissolve == null)
         {
-            if (_shown == Layer.Wall && want != Layer.Wall && Has(want)) Start(_shown, want, OutOfWall, now);
-            else if (_shown != Layer.Wall && _shown != want) Start(_shown, Layer.Wall, IntoWall, now);
+            var rest = Resting(want);
+            if (IsWall(_shown))
+            {
+                if (_shown != rest) Start(_shown, rest, BetweenWalls, now);
+                else if (want != Layer.Wall && Has(want)) Start(_shown, want, OutOfWall, now);
+            }
+            else if (_shown != want) Start(_shown, Resting(_shown), IntoWall, now);
         }
 
-        if (_dissolve != null || _shown == Layer.Wall)
+        if (_dissolve != null || IsWall(_shown))
         {
             if (now < _nextTick) return (_nextTick - now) * 1000;
             _nextTick += 1 / WallFps;
             if (_nextTick < now) _nextTick = now + 1 / WallFps;
             if (_dissolve == null)
             {
-                if (!Paused) _wall.Step();
-                Draw(_wall.Cells);
+                if (!Paused) WallOf(_shown).Step();
+                Draw(WallOf(_shown).Cells);
                 return (_nextTick - now) * 1000;
             }
-            _wall.Step();
+            if (IsWall(_from)) WallOf(_from).Step();
+            if (IsWall(_shown)) WallOf(_shown).Step();
             var from = Content(_from);
             var to = Content(_shown);
             if (from == null || to == null)
@@ -188,7 +256,7 @@ sealed class Stage
                 _dirty = false;
             }
             Draw(_composed);
-            return _dissolve == null && _shown != Layer.Wall ? double.PositiveInfinity : (_nextTick - now) * 1000;
+            return _dissolve == null && !IsWall(_shown) ? double.PositiveInfinity : (_nextTick - now) * 1000;
         }
 
         if (_dirty && Content(_shown) is { } cells)
@@ -201,22 +269,39 @@ sealed class Stage
     }
 
     CellFrame? Content(Layer layer) =>
-        layer == Layer.Wall ? _wall.Cells
+        IsWall(layer) ? WallOf(layer).Cells
         : _content[(int)layer] is { } c && _view != null && c.Cols == _view.Cols && c.Rows == _view.Rows ? c : null;
+
+    static bool IsWall(Layer layer) => layer is Layer.Wall or Layer.DarkWall;
+
+    Wall WallOf(Layer layer) => layer == Layer.DarkWall ? _darkWall : _wall;
+
+    static Layer Resting(Layer layer) => layer switch
+    {
+        Layer.Zen or Layer.DarkWall => Layer.DarkWall,
+        _ => Layer.Wall,
+    };
 
     void Start(Layer from, Layer to, double seconds, double now)
     {
-        if (to == Layer.Wall) ResetWall();
+        if (IsWall(to)) ResetWall(to);
         (_from, _shown) = (from, to);
-        _dissolve = new Dissolve(_composed.Chars.Length, seconds, _rng);
+        _dissolve = IsWall(from) && IsWall(to)
+            ? new Fade(_composed.Chars.Length, seconds, _rng)
+            : new Dissolve(_composed.Chars.Length, seconds, _rng);
         _dissolveStart = now;
         _nextTick = now;
     }
 
     void Draw(CellFrame cells) => _screen.Draw(new VideoFrame(_view!, double.NaN, cells));
 
-    void ResetWall()
+    void ResetWall(Layer layer)
     {
+        if (layer == Layer.DarkWall)
+        {
+            _darkWall.Reset(_view!.Cols, _view.Rows, TerminalRenderer.PlainBackground, DarkLow, DarkHigh);
+            return;
+        }
         var (paper, ink) = _content[(int)Layer.Video] is { } scene ? Palette(scene) : (DefaultPaper, DefaultInk);
         _wall.Reset(_view!.Cols, _view.Rows, paper, paper, ink);
     }

@@ -54,6 +54,7 @@ Try any of these:
 
 3. Use hardware video decoding.
    On Linux, install the VA-API driver for your graphics chip (such as `intel-media-driver` on Intel or Mesa on AMD) and omit `--software-decoding`.
+4. Press `z` for zen mode when you only want the music and a minimal display.
 
 See [CPU and bandwidth](usage.md#cpu-and-bandwidth) for how frame rate and hardware decoding affect load.
 

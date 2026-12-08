@@ -8,12 +8,13 @@ if (args is ["-v" or "--version"])
 }
 
 var app = new CommandApp<PlayCommand>()
-    .WithDescription("Plays the Claude FM live stream in the terminal, the video drawn as ASCII art.\nKeys: q quit, + and - volume, m mute, t keep on top, b border, d debug overlay.");
+    .WithDescription("Plays the Claude FM live stream in the terminal, the video drawn as ASCII art.\nKeys: q quit, + and - volume, m mute, t keep on top, b border, z zen, d debug overlay.");
 app.Configure(config =>
 {
     config.SetApplicationName("claudefm");
     config.AddCommand<TestCommand>("test").IsHidden();
     config.AddCommand<RecordCommand>("record").IsHidden();
+    config.AddCommand<ZenCommand>("zen").IsHidden();
     config.UseStrictParsing();
     config.SetApplicationVersion(typeof(PlayCommand).Assembly.GetName().Version?.ToString() ?? "");
     config.AddExample("--fps", "10");
