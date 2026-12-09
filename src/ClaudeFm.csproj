@@ -9,6 +9,7 @@
     <AssemblyName>claudefm</AssemblyName>
     <RootNamespace>ClaudeFm</RootNamespace>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <ApplicationIcon>claudefm.ico</ApplicationIcon>
   </PropertyGroup>
 
   <!-- Release builds: one self-contained file per platform with FFmpeg inside (see build.sh). -->

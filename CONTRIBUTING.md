@@ -1,6 +1,6 @@
 # Contributing
 
-How to build claudefm, run the tests and rebuild the generated files: the two networks, the zen loop, the character templates and the demo GIF.
+How to build claudefm, run the tests and rebuild the generated files: the two networks, the zen loop, the character templates, the icon and the demo GIF.
 To understand how claudefm works, see [docs/design](docs/design/README.md).
 
 ## Prerequisites
@@ -326,6 +326,13 @@ Value `0` is an empty square; `1` to `P` index the palette.
   Pass each recording paired with its exact title, including the two spaces between repeats.
   Only characters seen at least three times are updated.
 
+## Icon
+
+The icon is the meditating crab from the first frame of `src/zen.bin` wearing headphones.
+`python3 tools/icon.py` generates `src/claudefm.ico` (embedded in the Windows executable), `docs/icon.png`, `docs/icon-512.png`, `docs/social-preview.png` and `packaging/linux/claudefm.png`.
+The 16 px icon is hand-drawn in the script.
+Pass `--preview DIR` to write every size and a contact sheet to `DIR`.
+
 ## Demo GIF
 
 `docs/demo.py` runs the Linux release build (`dist/linux-x64/claudefm`) in a pseudo-terminal and writes `docs/claudefm-demo.gif`.
@@ -385,12 +392,14 @@ For changes that affect the picture or rendering, include `claudefm test` output
   - `ZenCommand.cs`: hidden `zen` command.
   - `ascii.json`: generated scene character templates.
   - `ticker.json`: generated title ticker templates.
+  - `claudefm.ico`: Windows application icon.
   - `ClaudeFm.csproj`: .NET project file.
-- `tools/`: template, sheet, clip and stats scripts.
+- `tools/`: template, sheet, clip, stats and icon scripts.
   - `tools/glyphs/`: character network labelling and training scripts.
   - `tools/crab/`: crab reference and network training scripts.
 - `tests/ClaudeFm.Tests/`: unit tests.
 - `tests/baseline.json`: render test baseline.
-- `docs/`: [usage](docs/usage.md), [how-to](docs/how-to.md), [design](docs/design/README.md) and demo GIF.
+- `docs/`: [usage](docs/usage.md), [how-to](docs/how-to.md), [design](docs/design/README.md), demo GIF and icons.
+- `packaging/linux/`: Linux desktop entry and icon.
 - `build.sh`, `build.ps1`: release build scripts.
 - `native/`, `dist/`: build outputs (not committed).

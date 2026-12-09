@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=claudefm
+Comment=Play the Claude FM live stream in the terminal
+Exec=claudefm
+Icon=claudefm
+Terminal=true
+Categories=AudioVideo;Audio;Player;ConsoleOnly;
