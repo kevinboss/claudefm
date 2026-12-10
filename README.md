@@ -12,8 +12,7 @@
   <img src="https://img.shields.io/badge/.NET-512BD4?logo=dotnet&logoColor=white" alt=".NET">
 </p>
 
-> This project is developed largely by AI agents, directed by a human who sets the goals and makes the decisions.
-> A human reviews the changes and checks the results, but does not read every line.
+> I build this project with AI coding tools. I own the design, read selected parts of the implementation, and test every change thoroughly before it ships.
 
 > claudefm is an unofficial fan project, not affiliated with Anthropic or the Claude FM stream.
 > The crab artwork belongs to its owners.
