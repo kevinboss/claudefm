@@ -10,6 +10,8 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/.NET-512BD4?logo=dotnet&logoColor=white" alt=".NET">
+  <img src="https://img.shields.io/badge/Claude-D97757?logo=claude&logoColor=white" alt="Claude">
+  <a href="https://aur.archlinux.org/packages/claudefm-bin"><img src="https://img.shields.io/aur/version/claudefm-bin?label=AUR" alt="AUR"></a>
 </p>
 
 > I build this project with AI coding tools. I own the design, read selected parts of the implementation, and test every change thoroughly before it ships.
