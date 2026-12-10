@@ -172,4 +172,3 @@ See [How to use other FFmpeg libraries](how-to.md#how-to-use-other-ffmpeg-librar
 - Each cell has one foreground colour and one background colour.
   Where three or more crab colours meet in one cell, only two appear.
 - The stream's own hatching is finer than a terminal cell, so claudefm approximates it with characters.
-- On Windows, focus reports and sound output are untested.

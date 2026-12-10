@@ -28,7 +28,28 @@ claudefm reads the live stream and converts it into pixel art rendered in your t
 
 ## Install
 
-There are no prebuilt releases yet, so build claudefm from source with the .NET 10 SDK.
+On Arch Linux, install [claudefm-bin](https://aur.archlinux.org/packages/claudefm-bin) from the AUR:
+
+```bash
+paru -S claudefm-bin
+```
+
+On Windows, install it with winget:
+
+```powershell
+winget install kevinboss.claudefm
+```
+
+On other Linux distributions, download `claudefm-v<version>-linux-x64.tar.gz` from the [releases](https://github.com/kevinboss/claudefm/releases), unpack it and copy `claudefm` somewhere on your `PATH`.
+The releases also hold a bare `claudefm.exe` for Windows and `SHA256SUMS` to check the downloads.
+Every build is a single executable with .NET and FFmpeg bundled inside.
+
+To run claudefm, you need a truecolor terminal (Windows Terminal or any recent Linux terminal).
+On Linux, sound goes through PulseAudio or PipeWire.
+
+## Build from source
+
+You need the .NET 10 SDK.
 On Linux, you also need `curl`, `tar` and `xz`:
 
 ```bash
@@ -38,12 +59,7 @@ On Linux, you also need `curl`, `tar` and `xz`:
 On Windows, run `./build.ps1` in PowerShell.
 It uses Windows' built-in `curl` and `tar`, so it needs only the .NET 10 SDK.
 
-The build produces a single executable with .NET and FFmpeg bundled inside: `dist/linux-x64/claudefm` on Linux, `dist/win-x64/claudefm.exe` on Windows.
-Copy it somewhere on your `PATH`.
-
-To run claudefm, you need a truecolor terminal (Windows Terminal or any recent Linux terminal).
-On Linux, sound goes through PulseAudio or PipeWire.
-The Windows build is untested.
+The build writes `dist/linux-x64/claudefm` on Linux and `dist/win-x64/claudefm.exe` on Windows, with the licence files next to it.
 
 ## Quick start
 
