@@ -10,6 +10,8 @@
     <Version>0.1.0</Version>
     <AssemblyTitle>Claude FM</AssemblyTitle>
     <Product>Claude FM</Product>
+    <Company>Kevin Boss</Company>
+    <Copyright>Copyright (C) 2026 Kevin Boss</Copyright>
     <RootNamespace>ClaudeFm</RootNamespace>
     <InvariantGlobalization>true</InvariantGlobalization>
     <ApplicationIcon>claudefm.ico</ApplicationIcon>
