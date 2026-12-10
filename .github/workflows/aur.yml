@@ -1,0 +1,64 @@
+name: Publish to AUR
+
+on:
+  release:
+    types: [released]
+
+jobs:
+  wait:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wait for Release
+        uses: lewagon/wait-on-check-action@v1.7.0
+        with:
+          ref: ${{ github.sha }}
+          check-name: Release (linux)
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+  publish:
+    needs: wait
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Resolve version
+        shell: bash
+        id: build-data
+        run: |
+          tag="${{ github.event.release.tag_name }}"
+          echo "tag=$tag" >> $GITHUB_OUTPUT
+          echo "version=${tag:1}" >> $GITHUB_OUTPUT
+
+      - name: Download release tarball
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download "${{ steps.build-data.outputs.tag }}" \
+            --repo "${{ github.repository }}" \
+            --pattern "claudefm-${{ steps.build-data.outputs.tag }}-linux-x64.tar.gz"
+
+      - name: Compute tarball sha256
+        shell: bash
+        id: checksum
+        run: echo "sha256=$(sha256sum claudefm-${{ steps.build-data.outputs.tag }}-linux-x64.tar.gz | cut -d' ' -f1)" >> $GITHUB_OUTPUT
+
+      - name: Update PKGBUILD
+        shell: bash
+        run: |
+          cd packaging/aur/claudefm-bin
+          sed -i "s/^pkgver=.*/pkgver=${{ steps.build-data.outputs.version }}/" PKGBUILD
+          sed -i "s/^pkgrel=.*/pkgrel=1/" PKGBUILD
+          sed -i "s/^sha256sums_x86_64=.*/sha256sums_x86_64=('${{ steps.checksum.outputs.sha256 }}')/" PKGBUILD
+
+      - name: Deploy to AUR
+        uses: KSXGitHub/github-actions-deploy-aur@v4.1.2
+        with:
+          pkgname: claudefm-bin
+          pkgbuild: packaging/aur/claudefm-bin/PKGBUILD
+          assets: packaging/aur/claudefm-bin/LICENSE
+          commit_username: Kevin Boss
+          commit_email: 4927587+kevinboss@users.noreply.github.com
+          ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          commit_message: "Update to v${{ steps.build-data.outputs.version }}"

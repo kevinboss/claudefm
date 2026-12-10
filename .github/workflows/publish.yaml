@@ -1,0 +1,94 @@
+name: Publish
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Release
+    strategy:
+      matrix:
+        kind: ['linux', 'windows']
+        include:
+          - kind: linux
+            os: ubuntu-latest
+            target: linux-x64
+          - kind: windows
+            os: windows-latest
+            target: win-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup dotnet
+        uses: actions/setup-dotnet@v5.0.1
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Create build data
+        shell: bash
+        id: build-data
+        run: |
+          tag="${{ github.event.release.tag_name }}"
+          echo "tag=$tag" >> $GITHUB_OUTPUT
+          echo "version=${tag:1}" >> $GITHUB_OUTPUT
+          echo "release_name=claudefm-$tag-${{ matrix.target }}" >> $GITHUB_OUTPUT
+
+      - name: Build (Linux)
+        if: matrix.kind == 'linux'
+        shell: bash
+        env:
+          VERSION: ${{ steps.build-data.outputs.version }}
+        run: ./build.sh
+
+      - name: Build (Windows)
+        if: matrix.kind == 'windows'
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.build-data.outputs.version }}
+        run: ./build.ps1
+
+      - name: Package Linux
+        if: matrix.kind == 'linux'
+        shell: bash
+        run: |
+          name="${{ steps.build-data.outputs.release_name }}"
+          mkdir "$name"
+          cp dist/linux-x64/* packaging/linux/claudefm.desktop packaging/linux/claudefm.png "$name/"
+          tar czvf "$name.tar.gz" "$name"
+
+      - name: Package Windows
+        if: matrix.kind == 'windows'
+        shell: bash
+        run: |
+          name="${{ steps.build-data.outputs.release_name }}"
+          7z a -tzip "$name.zip" ./dist/win-x64/*
+          cp dist/win-x64/claudefm.exe claudefm.exe
+
+      - name: Publish
+        uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            ${{ steps.build-data.outputs.release_name }}.*
+            ${{ matrix.kind == 'windows' && 'claudefm.exe' || '' }}
+
+  checksums:
+    name: Checksums
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Write SHA256SUMS
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${{ github.event.release.tag_name }}"
+          gh release download "$tag" --repo "${{ github.repository }}" --dir assets
+          (cd assets && sha256sum -- * > ../SHA256SUMS)
+          cat SHA256SUMS
+          gh release upload "$tag" SHA256SUMS --repo "${{ github.repository }}" --clobber
