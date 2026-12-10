@@ -159,7 +159,8 @@ See [How to lower CPU use](how-to.md#how-to-lower-cpu-use) to cut CPU and termin
 
 ## FFmpeg
 
-The self-contained executables include unmodified FFmpeg 9.1 shared libraries under the LGPL 2.1 or later.
+The self-contained executables include unmodified FFmpeg 9.1 shared libraries under the LGPL 3.0 or later.
+See [THIRD-PARTY.md](../THIRD-PARTY.md#ffmpeg).
 On first start, claudefm unpacks them under `~/.net/claudefm/` on Linux or `%TEMP%\.net\claudefm\` on Windows.
 `claudefm --version` prints the exact folder.
 

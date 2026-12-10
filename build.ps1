@@ -30,12 +30,12 @@ function Find-Library {
 
 function Get-LinuxFFmpeg {
     $dest = 'native/linux-x64/ffmpeg'
-    if (Test-Path $dest) { return }
+    if ((Test-Path $dest) -and (Test-Path 'native/linux-x64/LICENSE.ffmpeg.txt')) { return }
     $tmp = New-TempDirectory
     try {
         $archive = Join-Path $tmp 'ffmpeg.tar.xz'
         Invoke-Native curl.exe '-fsSL', '-o', $archive, "$Base/ffmpeg-$FFmpegTag-latest-linux64-lgpl-shared-$FFmpegVersion.tar.xz"
-        $members = $Libs | ForEach-Object { "*/lib/lib$_.so.*.*.*" }
+        $members = @('*/LICENSE.txt') + ($Libs | ForEach-Object { "*/lib/lib$_.so.*.*.*" })
         Invoke-Native $Tar (@('-xf', $archive, '-C', $tmp) + $members)
         $files = $Libs | ForEach-Object { Find-Library $tmp "lib$_.so.*" }
         New-Item -ItemType Directory -Force -Path $dest | Out-Null
@@ -43,6 +43,7 @@ function Get-LinuxFFmpeg {
             $soname = $file.Name -replace '^(lib[a-z]+\.so\.[0-9]+).*', '$1'
             Copy-Item -Path $file.FullName -Destination (Join-Path $dest $soname)
         }
+        Copy-Item -Path (Find-Library $tmp 'LICENSE.txt').FullName -Destination 'native/linux-x64/LICENSE.ffmpeg.txt'
     }
     finally {
         Remove-Item -Recurse -Force -Path $tmp
@@ -51,7 +52,7 @@ function Get-LinuxFFmpeg {
 
 function Get-WindowsFFmpeg {
     $dest = 'native/win-x64/ffmpeg'
-    if (Test-Path $dest) { return }
+    if ((Test-Path $dest) -and (Test-Path 'native/win-x64/LICENSE.ffmpeg.txt')) { return }
     $tmp = New-TempDirectory
     try {
         $archive = Join-Path $tmp 'ffmpeg.zip'
@@ -62,6 +63,7 @@ function Get-WindowsFFmpeg {
         foreach ($file in $files) {
             Copy-Item -Path $file.FullName -Destination $dest
         }
+        Copy-Item -Path (Find-Library $tmp 'LICENSE.txt').FullName -Destination 'native/win-x64/LICENSE.ffmpeg.txt'
     }
     finally {
         Remove-Item -Recurse -Force -Path $tmp
@@ -83,7 +85,10 @@ try {
             Get-WindowsFFmpeg
             $outputs += 'dist/win-x64/claudefm.exe'
         }
-        Invoke-Native dotnet 'publish', 'src/ClaudeFm.csproj', '-c', 'Release', '-r', $rid, '-o', "dist/$rid", '--nologo', '-v', 'q'
+        $publish = 'publish', 'src/ClaudeFm.csproj', '-c', 'Release', '-r', $rid, '-o', "dist/$rid", '--nologo', '-v', 'q'
+        if ($env:VERSION) { $publish += "-p:Version=$env:VERSION" }
+        Invoke-Native dotnet $publish
+        Copy-Item -Path 'LICENSE', 'THIRD-PARTY.md', "native/$rid/LICENSE.ffmpeg.txt" -Destination "dist/$rid"
     }
 
     $extracted = Join-Path ([IO.Path]::GetTempPath()) '.net\claudefm'

@@ -15,6 +15,10 @@
 > This project is developed largely by AI agents, directed by a human who sets the goals and makes the decisions.
 > A human reviews the changes and checks the results, but does not read every line.
 
+> claudefm is an unofficial fan project, not affiliated with Anthropic or the Claude FM stream.
+> The crab artwork belongs to its owners.
+> See [THIRD-PARTY.md](THIRD-PARTY.md).
+
 <p align="center">
   <img src="docs/claudefm-demo.gif" alt="claudefm demo">
 </p>
@@ -68,9 +72,11 @@ See [docs/usage.md](docs/usage.md) for every option, key and screen state.
 
 ## Licence
 
+Copyright (C) 2026 Kevin Boss.
 claudefm is licensed under the [GPL-3.0](LICENSE).
-The built executables contain unmodified FFmpeg 9.1 shared libraries from [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), licensed under the LGPL 2.1 or later.
+The built executables contain unmodified FFmpeg 9.1 shared libraries from [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), licensed under the LGPL 3.0 or later.
 claudefm loads them at run time so you can replace them; see [docs/usage.md](docs/usage.md#ffmpeg).
+[THIRD-PARTY.md](THIRD-PARTY.md) lists everything claudefm bundles or is built from, including the crab artwork, which is not under the GPL.
 
 ## How to contribute
 
