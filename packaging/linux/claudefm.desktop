@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=claudefm
+Name=Claude FM
 Comment=Play the Claude FM live stream in the terminal
 Exec=claudefm
 Icon=claudefm
