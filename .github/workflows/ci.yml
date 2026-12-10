@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    name: Build and test (${{ matrix.kind }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - kind: linux
+            os: ubuntu-latest
+            target: linux-x64
+          - kind: windows
+            os: windows-latest
+            target: win-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup dotnet
+        uses: actions/setup-dotnet@v5.0.1
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build (Linux)
+        if: matrix.kind == 'linux'
+        shell: bash
+        run: ./build.sh
+
+      - name: Build (Windows)
+        if: matrix.kind == 'windows'
+        shell: pwsh
+        run: ./build.ps1
+
+      - name: Test
+        shell: bash
+        run: |
+          dotnet build tests/ClaudeFm.Tests -c Release --nologo
+          out=tests/ClaudeFm.Tests/bin/Release/net10.0
+          rm -rf "$out/ffmpeg"
+          cp -r "native/${{ matrix.target }}/ffmpeg" "$out/ffmpeg"
+          dotnet test tests/ClaudeFm.Tests -c Release --no-build --nologo
