@@ -35,7 +35,14 @@ On Arch Linux, install [claudefm-bin](https://aur.archlinux.org/packages/claudef
 paru -S claudefm-bin
 ```
 
-On Windows, install it with winget:
+On Windows, install it with Scoop:
+
+```powershell
+scoop bucket add maple 'https://github.com/kevinboss/maple.git'
+scoop install claudefm
+```
+
+Or with winget, once the package is approved in [winget-pkgs](https://github.com/microsoft/winget-pkgs/pull/503035):
 
 ```powershell
 winget install kevinboss.claudefm
