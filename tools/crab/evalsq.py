@@ -328,7 +328,7 @@ def evaluate(dumps, gold, clips, clip, size, nets, grid, start_frame=0):
             for n in names:
                 drawn[n].reset()
             continue
-        ideal, snap = ideal_blocks(g, gref, info, ch.shape)
+        ideal, snap, _ = ideal_blocks(g, gref, info, ch.shape)
         paper = np.array(ref['paper'][index], np.int32)
         for n in names:
             drawn[n].add(*frames[n], ideal, palette, warm, paper, snap)
