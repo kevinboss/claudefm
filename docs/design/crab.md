@@ -75,7 +75,7 @@ Scene analysis does not see the crab's squares, so nothing is drawn twice.
 It also skips the cells right around the crab and anything attached to it, such as a plane's white wing.
 Compression smears the crab's colours into those cells, and scene analysis would turn the smear into stray characters.
 Solid scenery farther away stays visible so it keeps its edges.
-`SceneMemory` fills the hidden area (see [the scene behind the crab](scene.md#the-scene-behind-the-crab)).
+`SceneRecall` and `SceneFill` fill the hidden area, and `FillHold` keeps its characters steady (see [the scene behind the crab](scene.md#the-scene-behind-the-crab)).
 
 While held squares stand in for a missing reading, all coloured spots around the crab are hidden from scene analysis too, so moving legs are not drawn twice next to the held crab.
 

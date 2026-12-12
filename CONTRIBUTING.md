@@ -374,7 +374,9 @@ For changes that affect the picture or rendering, include `claudefm test` output
   - `AsciiAnalyzer.cs`: scene analysis and cell selection.
   - `GlyphNet.cs`: scene character network.
   - `glyphs.bin`: character network weights.
-  - `SceneMemory.cs`: background memory behind the crab.
+  - `SceneRecall.cs`: remembered scenery put back behind the crab.
+  - `SceneFill.cs`: scenery repeated behind the crab.
+  - `FillHold.cs`: steady characters in the filled area.
   - `CellGrid.cs`: whole-cell shifting during panning.
   - `Par.cs`: single-core and multi-core loop switching.
   - `Pixels.cs`: SIMD pixel helpers.

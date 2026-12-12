@@ -195,7 +195,9 @@ public sealed unsafe class MediaDecoder : IDisposable
             bool[]? hiddenBuffer = null, staleBuffer = null;
             byte[]? behindBuffer = null;
             (int L, int C)[]? panelPixels = null;
-            var memory = new SceneMemory();
+            var sceneFill = new SceneFill();
+            var sceneRecall = new SceneRecall();
+            var fillHold = new FillHold();
             var rate = new AnalysisRate(_target.Fps);
             var clock = Stopwatch.StartNew();
             CrabSprite? lastSprite = null;
@@ -440,11 +442,16 @@ public sealed unsafe class MediaDecoder : IDisposable
                         if (!fills) EdgeFill.Extend(scaled, w, h, area, fw, fh, ox, oy);
                         var map = (cx + fx, cy + fy, (double)w / cw, (double)h / ch, (double)ox, (double)oy);
                         bool slid = lastSection is var (lastX, lastY, lastW, lastH, lastSpec) && lastW == cw && lastH == ch && lastSpec == spec
-                            && Slide(analyzer, memory, spec, (map.Item1 - lastX) * spec.ImageCols / cw, (map.Item2 - lastY) * spec.ImageRows / ch);
+                            && Slide(analyzer, spec, (map.Item1 - lastX) * spec.ImageCols / cw, (map.Item2 - lastY) * spec.ImageRows / ch);
+                        if (!slid || lastSection is var (movedX, movedY, _, _, _) && (movedX != map.Item1 || movedY != map.Item2))
+                        {
+                            sceneFill.Reset();
+                            sceneRecall.Reset();
+                            fillHold.Reset();
+                        }
                         if (!slid)
                         {
                             analyzer.Forget();
-                            memory.Clear();
                             drawnAt = (double.NaN, double.NaN, double.NaN, double.NaN);
                         }
                         lastSection = (map.Item1, map.Item2, cw, ch, spec);
@@ -457,16 +464,20 @@ public sealed unsafe class MediaDecoder : IDisposable
                         if (analyzer.Cut)
                         {
                             scroll.Cut();
-                            memory.Clear();
+                            sceneFill.Reset();
+                            sceneRecall.Reset();
+                            fillHold.Reset();
                             cutBefore = true;
                         }
                         if (sprite != null)
                         {
                             behind = Buffer(ref behindBuffer, fw * fh * 3);
                             stale = Buffer(ref staleBuffer, fw * fh);
-                            memory.Fill(area, hidden!, behind, fw, fh, scroll.RowOffsets, oy, AsciiAnalyzer.SamplesX * (double)cw / w, analyzer.Background, at, stale);
+                            sceneFill.Fill(area, hidden!, behind, fw, fh, scroll.RowOffsets, oy, AsciiAnalyzer.SamplesX * (double)cw / w, analyzer.Background, stale);
                         }
+                        sceneRecall.Apply(area, hidden, behind, fw, fh, stale);
                         var cells = analyzer.Analyze(area, spec.Cols, spec.Rows, hidden, behind);
+                        fillHold.Apply(cells, hidden, fw, sceneFill.Shifts);
                         sceneTicks = Stopwatch.GetTimestamp() - sceneStart;
                         var drawn = _target.Measure ? new bool[spec.Cols * spec.Rows] : null;
                         var crabCells = sprite == null ? null : CrabDraw.Draw(cells, sprite, area, fw, map, CrabDraw.Place(sprite, map, ref drawnAt, SnapHold), drawn);
@@ -540,13 +551,12 @@ public sealed unsafe class MediaDecoder : IDisposable
         }
     }
 
-    static bool Slide(AsciiAnalyzer analyzer, SceneMemory memory, FrameSpec spec, double cellsX, double cellsY)
+    static bool Slide(AsciiAnalyzer analyzer, FrameSpec spec, double cellsX, double cellsY)
     {
         int dx = (int)Math.Round(cellsX), dy = (int)Math.Round(cellsY);
         if (Math.Abs(cellsX - dx) > 0.01 || Math.Abs(cellsY - dy) > 0.01) return false;
         if (dx == 0 && dy == 0) return true;
         analyzer.Shift(spec, dx, dy);
-        memory.Shift(spec, dx, dy);
         return true;
     }
 

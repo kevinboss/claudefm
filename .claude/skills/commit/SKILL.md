@@ -38,7 +38,7 @@ Format: `<type>(<scope>): <short description>`
 - `ci` — CI/CD pipeline changes
 
 **Scopes (project-specific):**
-- `scene` — scene characters: AsciiAnalyzer, GlyphNet, ScrollFollow, SceneMemory, EdgeFill
+- `scene` — scene characters: AsciiAnalyzer, GlyphNet, ScrollFollow, SceneFill, FillHold, EdgeFill
 - `crab` — finding and drawing the crab: CrabTracker, CrabSprite, CrabNet
 - `title` — the now-playing title: NowPlaying, ticker templates
 - `player` — stream, decoding, sound, terminal output and keys: StreamSource, MediaDecoder, AudioOutput, TerminalRenderer, Player

@@ -129,7 +129,7 @@ public sealed class AsciiAnalyzer
     /// <param name="rows">Height of the frame in cells.</param>
     /// <param name="hidden">Samples to leave out (the crab, drawn separately). They take the scene behind the crab
     /// from <paramref name="fill"/>, or the background colour without it.</param>
-    /// <param name="fill">The scene behind the hidden samples (<see cref="SceneMemory"/>).</param>
+    /// <param name="fill">The scene behind the hidden samples (<see cref="SceneFill"/>).</param>
     public CellFrame Analyze(byte[] rgb, int cols, int rows, bool[]? hidden = null, byte[]? fill = null)
     {
         if (hidden != null)

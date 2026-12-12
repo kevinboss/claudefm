@@ -1,0 +1,78 @@
+namespace ClaudeFm.Tests;
+
+public class SceneFillTests
+{
+    const int W = 64, H = AsciiAnalyzer.SamplesY;
+    const double CellPx = 8;
+
+    static (byte[] Rgb, bool[] Hidden, byte[] Fill) Picture(Func<int, byte> colour, int from, int to)
+    {
+        var rgb = new byte[W * H * 3];
+        var hidden = new bool[W * H];
+        for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++)
+            {
+                int i = y * W + x;
+                rgb[i * 3] = rgb[i * 3 + 1] = rgb[i * 3 + 2] = colour(x);
+                hidden[i] = x >= from && x < to;
+            }
+        return (rgb, hidden, new byte[rgb.Length]);
+    }
+
+    static double[] Offsets(double value) => Enumerable.Repeat(value, H).ToArray();
+
+    [Fact]
+    public void RepeatsThePatternInPhaseWithThePicture()
+    {
+        byte[] pattern = [10, 80, 150, 220];
+        var (rgb, hidden, fill) = Picture(x => pattern[x % 4], 24, 40);
+        new SceneFill().Fill(rgb, hidden, fill, W, H, Offsets(0), 0, CellPx, 0);
+        for (int y = 0; y < H; y++)
+            for (int x = 24; x < 40; x++)
+                Assert.Equal(pattern[x % 4], fill[(y * W + x) * 3]);
+    }
+
+    [Theory]
+    [InlineData(1.0, 50)]
+    [InlineData(-1.0, 200)]
+    public void TakesTheSideTheSceneryScrollsInFrom(double step, byte expected)
+    {
+        var (rgb, hidden, fill) = Picture(x => x < 32 ? (byte)50 : (byte)200, 24, 40);
+        var sceneFill = new SceneFill();
+        double offset = 4;
+        for (int frame = 0; frame < 3; frame++, offset += step)
+            sceneFill.Fill(rgb, hidden, fill, W, H, Offsets(offset), 0, CellPx, 0);
+        for (int x = 24; x < 40; x++)
+            Assert.Equal(expected, fill[x * 3]);
+    }
+
+    [Fact]
+    public void FillsBackgroundWhenNoSceneryIsVisible()
+    {
+        var (rgb, hidden, fill) = Picture(_ => 90, 0, W);
+        var stale = new bool[W * H];
+        new SceneFill().Fill(rgb, hidden, fill, W, H, Offsets(0), 0, CellPx, 0x112233, stale);
+        Assert.All(stale, Assert.True);
+        Assert.Equal(new byte[] { 0x11, 0x22, 0x33 }, fill[..3]);
+    }
+
+    [Fact]
+    public void HoldKeepsFilledCellsAndMovesThemWithTheScenery()
+    {
+        const int cols = 4, fw = cols * AsciiAnalyzer.SamplesX;
+        var hidden = new bool[fw * AsciiAnalyzer.SamplesY];
+        for (int y = 0; y < AsciiAnalyzer.SamplesY; y++)
+            for (int x = AsciiAnalyzer.SamplesX; x < fw; x++)
+                hidden[y * fw + x] = true;
+        var hold = new FillHold();
+        var first = new CellFrame(cols, 1);
+        int[] firstChars = [1, 2, 3, 4];
+        firstChars.CopyTo(first.Chars, 0);
+        hold.Apply(first, hidden, fw, [0]);
+        var second = new CellFrame(cols, 1);
+        int[] secondChars = [5, 6, 7, 8];
+        secondChars.CopyTo(second.Chars, 0);
+        hold.Apply(second, hidden, fw, [1]);
+        Assert.Equal(new[] { 5, 6, 2, 3 }, second.Chars);
+    }
+}

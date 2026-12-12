@@ -121,12 +121,34 @@ For the retraining commands, see [CONTRIBUTING.md](../../CONTRIBUTING.md#charact
 ## The scene behind the crab
 
 Scene analysis does not see the crab or the cells right around it (see [the crab](crab.md#what-the-scene-analysis-leaves-out)).
-Filling that hole with plain background would leave visible gaps next to cells the crab only partly covers, so `SceneMemory` rebuilds what was behind the crab.
-It remembers the last visible colour of each spot for up to two seconds, and moves those memories when the scenery scrolls or the view moves.
-A scene cut clears them, so an old scene never shows through.
+Filling that hole with plain background would leave visible gaps next to cells the crab only partly covers, so the player puts scenery there.
 
-Each hidden spot takes the first of these that exists: what was stored for it recently unless it sat right next to the crab then, the visible picture just beyond the crab's edge in the same row or column, what was stored recently right next to the crab, and last of all plain background.
+`SceneRecall` puts back the scenery that was there.
+In most clips the scenery moves past the crab, so what is behind it now was in view a moment earlier.
+`SceneRecall` remembers the scenery around the crab and lines each cell row up with the previous frame.
+It tries shifts of up to two cells either way and takes the one where the samples visible in both frames match best.
+The remembered row moves by that shift, and the samples visible now update their positions in that row.
+A hidden sample takes its remembered value.
+When no shift matches a row closely, as after a cut or a zoom, `SceneRecall` clears that row's memory.
 
-Spots right next to the crab come last because video compression smears the crab's colours into them.
-Using them first would paint coloured fringes along the crab's outline.
-This is worst when the background scrolls under a crab that stands still, because the crab and the scene then sit up to a cell apart.
+Samples within a cell sideways or just above and below the crab are never remembered, because video compression smears the crab's colours into them.
+Scenery that scrolls under the crab was remembered earlier, while it was farther away.
+
+`SceneFill` continues the scenery around the crab where `SceneRecall` has no remembered samples, as when the crab moves along with the scenery or right after a cut.
+In each row of samples, `SceneFill` fills the hidden run by repeating a visible strip from beside it.
+A row with no strip of a cell's width on either side gets plain background.
+
+The strip comes from the side the scenery scrolls in from, since that is what moves in behind the crab next.
+A row that stands still takes the side with more room.
+
+The strip starts a cell away from the hidden area when the visible run is at least two cells wide, because video compression smears the crab's colours into nearby samples.
+Copying those samples would paint coloured fringes along the crab's outline.
+
+`SceneFill` finds the strip's repeat period and repeats it across the run, lined up with the picture's columns.
+A hatched or tiled background then carries on in step and stays put while the crab moves.
+
+`FillHold` stops characters in the filled area from popping in and out, which scene analysis would otherwise do because even a good fill changes from frame to frame as the strip beside the crab changes.
+It keeps each filled cell's character from the previous frame and moves it along with the scenery whenever a row jumps by a whole cell.
+A character stays until it scrolls out of the filled area.
+
+A scene cut or a view move clears all three, so an old scene never shows through.
