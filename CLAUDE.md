@@ -10,7 +10,22 @@ When the user says "fixup", fold the named changes into the topic commits they b
 Put each doc or section into the commit that adds its topic.
 Every commit must still build, and every link must resolve in that commit.
 
-Commit messages follow the `commit` skill (Conventional Commits, subject only), and releases follow the `release` skill.
+## Commits
+
+- Commit messages follow the `commit` skill (Conventional Commits), subject only, and releases follow the `release` skill.
+- Never stage recordings, dumps or anything from the clips folder.
+- Scopes:
+  - `scene`: scene characters (AsciiAnalyzer, GlyphNet, ScrollFollow, SceneRecall, SceneFill, FillHold, EdgeFill).
+  - `crab`: finding and drawing the crab (CrabTracker, CrabSprite, CrabNet).
+  - `title`: the now-playing title (NowPlaying, ticker templates).
+  - `player`: stream, decoding, sound, terminal output and keys (StreamSource, MediaDecoder, AudioOutput, TerminalRenderer, Player).
+  - `window`: keeping the window on top and removing its frame (WindowPin).
+  - `zen`: zen mode and the `zen` command.
+  - `stats`: `--stats`, the debug line, `tools/stats.py`, `tools/record-stats.ps1`.
+  - `tools`: training and generator scripts in `tools/` and `docs/demo.py`.
+  - `build`: `build.sh`, `build.ps1`, the project file, FFmpeg loading.
+  - `icon`: the program icon and `tools/icon.py`.
+  - `packaging`: `packaging/` (desktop entry, AUR package).
 
 ## Docs
 
