@@ -245,11 +245,11 @@ Training and evaluation scripts (`sqnet.py`, `evalsq.py`, `render_sq.py`) requir
    ```
 
 2. Train the network on the nine test clips and any extra run clips in `DATA/runs/`.
-   `--thin 2` weights thin parts double and `--smooth 3` penalises colour noise across flat areas:
+   `--thin 2` weights thin parts double, `--ring` also weights the background squares next to them double, and `--smooth 3` penalises colour noise across flat areas:
 
    ```bash
    python3 tools/crab/sqnet.py DATA net.pt --s 8 --width 16 --layers 3 \
-       --steps 150000 --extra 'DATA/runs/*.npz' --thin 2 --smooth 3
+       --steps 150000 --extra 'DATA/runs/*.npz' --thin 2 --ring --smooth 3
    ```
 
    Pass `--hold-out` to train on only the first 80% of each clip for quick experiments.

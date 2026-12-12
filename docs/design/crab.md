@@ -92,6 +92,8 @@ It also gives thousands of training examples from each frame, and it copes with 
 Three rules keep `CrabNet`'s output steady.
 A square needs a high chance of being solid to appear and stays until that chance falls far lower, so edges do not flicker.
 A square keeps its colour while the new prediction stays close to it, so flat areas stay still.
+That colour margin is small because the outline of an arm in front of the body differs from the body by little more than twice the margin.
+A wider margin leaves those outline squares stuck at in-between shades.
 Unlike the fixed rules, `CrabNet` does not round colours to a shared set, because that would turn a shade into the wrong neighbour.
 
 The training data holds few thin props without colour, such as a fishing line, so `CrabNet` can miss them.
@@ -110,6 +112,7 @@ Hand corrections fix what is left (see [crab reference frames](../../CONTRIBUTIN
 
 Thin details such as sticks and fishing lines cover few squares but are easy to see, so they count double in training.
 The price is an occasional stray block, and the gain is fewer missing lines.
+The background squares right next to thin parts count double too, which keeps hands and sticks from growing a fringe of crab colour into the scene.
 Training also penalises neighbouring squares that differ in colour where the reference has one colour, which keeps flat areas even.
 
 It is still weakest on thin parts without colour in rare poses, where the fixed rules step in, and on the exhaust behind the plane.

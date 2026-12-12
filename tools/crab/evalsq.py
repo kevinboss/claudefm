@@ -44,7 +44,7 @@ from squares import resample
 
 MARGIN = 14
 CROP = OUTSIDE = THIN = False
-HIGH, LOW, HOLD = 0.7, 0.3, 16.0
+HIGH, LOW, HOLD = 0.7, 0.3, 8.0
 SNAP_HOLD = 0.7
 
 

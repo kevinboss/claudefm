@@ -13,7 +13,7 @@ sealed unsafe class CrabNet
     const int Block = 4;
     const int Margin = 14;
     const float High = 0.7f, Low = 0.3f;
-    const float HoldColour = 16;
+    const float HoldColour = 8;
 
     readonly int _width, _layers;
     readonly float[] _stem, _stemBias, _head, _headBias;
@@ -108,7 +108,7 @@ sealed unsafe class CrabNet
     /// <paramref name="w"/> x <paramref name="h"/> taken at frame position (<paramref name="left"/>,
     /// <paramref name="top"/>) and decides whether each square is solid and its colour. A square solid in the last
     /// frame stays solid while its probability is over 0.3, others need 0.7, and it keeps its last colour while the
-    /// new one is within 16 of it. Colourless squares of the rules next to the network's squares are kept, squares
+    /// new one is within 8 of it. Colourless squares of the rules next to the network's squares are kept, squares
     /// further out have none, and coloured squares of the rules the network drops are marked as blends. Without
     /// coloured squares the rules' squares are returned unchanged.
     /// </summary>
