@@ -14,6 +14,7 @@ static class RenderTest
     const int Reach = 4;
     const int MinPart = 5;
     const float CrabColour = 36;
+    const int StillDifference = 8;
     const int SceneGap = 6;
     const double SceneShare = 0.001;
 
@@ -101,6 +102,11 @@ static class RenderTest
         return union == 0 ? 0 : (double)differ / union;
     }
 
+    /// <summary>
+    /// Returns the percentage of crab-coloured cells that change between frames while the video under them stays the
+    /// same. It aligns each pair of frames by the shift of up to 2 cells that changes the fewest crab cells. Cells
+    /// whose video changes are left out, so the crab's own animation does not count.
+    /// </summary>
     static double Wobble(List<VideoFrame> frames)
     {
         var shares = new List<double>();
@@ -111,24 +117,51 @@ static class RenderTest
             var colours = sa.Colours.Where(c => c >= 0 && Saturation(c) > 45).Distinct().ToList();
             var crab = CrabCells(a.Cells, colours);
             if (crab.Count == 0) continue;
-            double best = 1;
+            int bestDiffer = int.MaxValue, bestDx = 0, bestDy = 0;
             for (int dy = -Align; dy <= Align; dy++)
                 for (int dx = -Align; dx <= Align; dx++)
                 {
-                    int differ = 0;
-                    foreach (int o in crab)
-                    {
-                        int x = o % a.Cells.Cols + dx, y = o / a.Cells.Cols + dy;
-                        if (x < 0 || y < 0 || x >= b.Cells.Cols || y >= b.Cells.Rows) { differ++; continue; }
-                        int q = y * b.Cells.Cols + x;
-                        if (a.Cells.Chars[o] != b.Cells.Chars[q] || Distance(a.Cells.Fg[o], b.Cells.Fg[q]) > CrabColour
-                            || Distance(a.Cells.Bg[o], b.Cells.Bg[q]) > CrabColour) differ++;
-                    }
-                    best = Math.Min(best, (double)differ / crab.Count);
+                    int differ = crab.Count(o => Changed(a, b, o, dx, dy));
+                    if (differ < bestDiffer) (bestDiffer, bestDx, bestDy) = (differ, dx, dy);
                 }
-            shares.Add(best);
+            int still = 0, moved = 0;
+            foreach (int o in crab)
+            {
+                if (!Still(a, b, o, bestDx, bestDy)) continue;
+                still++;
+                if (Changed(a, b, o, bestDx, bestDy)) moved++;
+            }
+            if (still > 0) shares.Add((double)moved / still);
         }
         return shares.Count > 0 ? 100 * shares.Average() : 0;
+    }
+
+    static bool Changed(VideoFrame a, VideoFrame b, int o, int dx, int dy)
+    {
+        int x = o % a.Cells.Cols + dx, y = o / a.Cells.Cols + dy;
+        if (x < 0 || y < 0 || x >= b.Cells.Cols || y >= b.Cells.Rows) return true;
+        int q = y * b.Cells.Cols + x;
+        return a.Cells.Chars[o] != b.Cells.Chars[q] || Distance(a.Cells.Fg[o], b.Cells.Fg[q]) > CrabColour
+            || Distance(a.Cells.Bg[o], b.Cells.Bg[q]) > CrabColour;
+    }
+
+    static bool Still(VideoFrame a, VideoFrame b, int o, int dx, int dy)
+    {
+        int x = o % a.Cells.Cols, y = o / a.Cells.Cols;
+        if (!SourceAt(a, x, y, out int pa, out int lineA) || !SourceAt(b, x + dx, y + dy, out int pb, out int lineB)) return false;
+        int total = 0;
+        for (int sy = 0; sy < AsciiAnalyzer.SamplesY; sy++)
+            for (int k = 0; k < AsciiAnalyzer.SamplesX * 3; k++)
+                total += Math.Abs(a.Source![pa + sy * lineA + k] - b.Source![pb + sy * lineB + k]);
+        return total < StillDifference * AsciiAnalyzer.SamplesX * AsciiAnalyzer.SamplesY * 3;
+    }
+
+    static bool SourceAt(VideoFrame f, int x, int y, out int offset, out int line)
+    {
+        var (bx, by, bw, bh) = f.SourceBox;
+        line = bw * AsciiAnalyzer.SamplesX * 3;
+        offset = ((y - by) * AsciiAnalyzer.SamplesY * bw + x - bx) * AsciiAnalyzer.SamplesX * 3;
+        return f.Source != null && x >= bx && y >= by && x < bx + bw && y < by + bh;
     }
 
     static List<int> CrabCells(CellFrame cells, List<int> colours)

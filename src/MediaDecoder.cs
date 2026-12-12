@@ -24,6 +24,7 @@ public sealed class VideoTarget
 public sealed unsafe class MediaDecoder : IDisposable
 {
     const int SpriteHold = 15;
+    const int SourceMargin = 4;
     const double SnapHold = 0.7;
     const double LateSeconds = 0.15;
     const double ReadAheadSeconds = 3;
@@ -469,6 +470,10 @@ public sealed unsafe class MediaDecoder : IDisposable
                         sceneTicks = Stopwatch.GetTimestamp() - sceneStart;
                         var drawn = _target.Measure ? new bool[spec.Cols * spec.Rows] : null;
                         var crabCells = sprite == null ? null : CrabDraw.Draw(cells, sprite, area, fw, map, CrabDraw.Place(sprite, map, ref drawnAt, SnapHold), drawn);
+                        byte[]? source = null;
+                        (int X, int Y, int W, int H) sourceBox = default;
+                        if (_target.Measure && crabCells is var (bx0, by0, bx1, by1))
+                            (source, sourceBox) = Cut(area, spec.Cols, spec.Rows, bx0 - SourceMargin, by0 - SourceMargin, bx1 + SourceMargin, by1 + SourceMargin);
                         byte[]? dump = null;
                         if (_target.Dump)
                         {
@@ -483,7 +488,7 @@ public sealed unsafe class MediaDecoder : IDisposable
                         long addStart = Stopwatch.GetTimestamp();
                         double totalMs = Stats.Ms(addStart - frameStart);
                         if (paced) rate.Add(totalMs, at - _target.Due, clock.Elapsed.TotalSeconds);
-                        _video!.Add(new VideoFrame(view, pts, cells) { Sprite = sprite, CrabCells = crabCells, Halo = drawn == null ? 0 : Outside(stale, fw, spec.Cols, drawn), Samples = dump, Drawn = drawn, Crop = (cx, cy, cw, ch), Map = map, RowOffsets = dump == null ? null : (double[])scroll.RowOffsets.Clone() }, dropOldest: ai >= 0, _ct);
+                        _video!.Add(new VideoFrame(view, pts, cells) { Sprite = sprite, CrabCells = crabCells, Halo = drawn == null ? 0 : Outside(stale, fw, spec.Cols, drawn), Samples = dump, Source = source, SourceBox = sourceBox, Drawn = drawn, Crop = (cx, cy, cw, ch), Map = map, RowOffsets = dump == null ? null : (double[])scroll.RowOffsets.Clone() }, dropOldest: ai >= 0, _ct);
                         Stats.Analysis(pts, decodeMs, totalMs, Stats.Ms(crabTicks), Stats.Ms(sceneTicks), Stats.Ms(scrollTicks), Stats.Ms(Stopwatch.GetTimestamp() - addStart), _video.Count, packets.Span);
                     }
                     else
@@ -581,6 +586,16 @@ public sealed unsafe class MediaDecoder : IDisposable
         }
         px.Sort(static (a, b) => a.L.CompareTo(b.L));
         return px[px.Length * 3 / 4].C;
+    }
+
+    static (byte[], (int X, int Y, int W, int H)) Cut(byte[] area, int cols, int rows, int x0, int y0, int x1, int y1)
+    {
+        (x0, y0, x1, y1) = (Math.Max(x0, 0), Math.Max(y0, 0), Math.Min(x1, cols - 1), Math.Min(y1, rows - 1));
+        int w = x1 - x0 + 1, h = y1 - y0 + 1, line = w * AsciiAnalyzer.SamplesX * 3, fw = cols * AsciiAnalyzer.SamplesX;
+        var cut = new byte[h * AsciiAnalyzer.SamplesY * line];
+        for (int y = 0; y < h * AsciiAnalyzer.SamplesY; y++)
+            Array.Copy(area, ((y0 * AsciiAnalyzer.SamplesY + y) * fw + x0 * AsciiAnalyzer.SamplesX) * 3, cut, y * line, line);
+        return (cut, (x0, y0, w, h));
     }
 
     static int Outside(bool[]? stale, int fw, int cols, bool[] drawn)

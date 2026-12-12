@@ -22,6 +22,12 @@ public sealed class VideoFrame(ViewRequest view, double pts, CellFrame cells)
     internal (int X, int Y, int W, int H) Crop { get; init; }
     internal (double CropX, double CropY, double ScaleX, double ScaleY, double OffsetX, double OffsetY) Map { get; init; }
     internal double[]? RowOffsets { get; init; }
+    /// <summary>
+    /// With <see cref="VideoTarget.Measure"/>, the scene samples of the cells in <see cref="SourceBox"/>, stored row by
+    /// row with 4 x 8 RGB samples per cell. <see cref="SourceBox"/> covers the drawn crab and 4 cells around it.
+    /// </summary>
+    internal byte[]? Source { get; init; }
+    internal (int X, int Y, int W, int H) SourceBox { get; init; }
 }
 
 public sealed class FrameQueue(int capacity, Action? onFirst = null)

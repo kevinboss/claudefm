@@ -80,7 +80,7 @@ Every metric except `ms` skips the start of each clip:
 - `held`: percentage of frames where no crab grid was read (a clip without a crab reports 100).
 - `flicker`: percentage of squares around the crab that change from frame to frame.
   Stream animation contributes too, so compare only against baseline.
-- `wobble`: percentage of crab-coloured cells that change between frames.
+- `wobble`: percentage of crab-coloured cells that change between frames while the video under them stays the same, so the crab's own animation does not count.
 - `ghost`: cells per frame next to the drawn crab showing a crab colour outside the crab.
 - `halo`: cells per frame where the scene behind the crab fell back to the plain background colour.
 - `dropout`: how often a part of the crab, such as a stick or page, drops out and reappears.
