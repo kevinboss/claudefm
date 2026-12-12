@@ -288,8 +288,9 @@ def axis_samples(origin, p, n0, n1, size):
 
 
 def read_cells(crop, ox, oy, p):
-    """Reads every grid cell of a crop whose grid has its line through (ox, oy) in crop pixels: the median colour of the
-    pixels inside the cell, the luma range over them, and the cell index of the first cell."""
+    """Reads every grid cell of a crop whose grid has its line through (ox, oy) in crop pixels: the pixel inside the
+    cell nearest the cell's per-channel median, the luma range over the pixels, the share of them within SNAP of that
+    pixel, and the cell index of the first cell."""
     h, w = crop.shape[:2]
     c0, r0 = int(np.ceil(-ox / p)), int(np.ceil(-oy / p))
     c1, r1 = int(np.floor((w - ox) / p)), int(np.floor((h - oy) / p))
@@ -300,10 +301,17 @@ def read_cells(crop, ox, oy, p):
     img = np.concatenate([img, np.full((1, w + 1, 4), np.nan, np.float32)], 0)
     block = img[ys[:, None, :, None], xs[None, :, None, :]]
     block = block.reshape(len(ys), len(xs), -1, 4)
-    med = np.nanmedian(block[..., :3], axis=2)
+    centre = np.nanmedian(block[..., :3], axis=2)
+    gap = np.linalg.norm(block[..., :3] - centre[:, :, None], axis=-1)
+    gap = np.where(np.isnan(gap), np.inf, gap)
+    nearest = gap.argmin(2)
+    med = np.take_along_axis(block[..., :3], nearest[:, :, None, None], 2)[:, :, 0]
+    med = np.where(np.isnan(centre), np.nan, med)
     lum = block[..., 3]
     rng = np.nanmax(lum, 2) - np.nanmin(lum, 2)
-    return med, rng, c0, r0
+    near = np.linalg.norm(block[..., :3] - med[:, :, None], axis=-1) < SNAP
+    cover = near.sum(2) / np.maximum((~np.isnan(block[..., 0])).sum(2), 1)
+    return med, rng, cover, c0, r0
 
 
 def reach(seed, allowed, steps):
@@ -352,6 +360,33 @@ def clean(flat):
     off the crab's grid leaves mixed cells around it."""
     pad = np.pad(flat, 1, constant_values=True)
     return pad[:-2, 1:-1] & pad[2:, 1:-1] & pad[1:-1, :-2] & pad[1:-1, 2:]
+
+
+def majority(labels):
+    """Returns the most frequent label. On a tie, a palette colour wins over not object (-1)."""
+    u, k = np.unique(labels, return_counts=True)
+    top = u[k == k.max()]
+    return top[-1]
+
+
+def partial_edge(obj, cover):
+    """Marks object squares with a non-object side neighbour where less than half of the pixels match the cell's
+    colour. These squares are blur from a neighbouring sprite pixel."""
+    p = np.pad(obj, 1)
+    edge = obj & ~(p[:-2, 1:-1] & p[2:, 1:-1] & p[1:-1, :-2] & p[1:-1, 2:])
+    return edge & (cover < 0.5)
+
+
+def neighbour_colour(med, sure, r, c, palette):
+    """Returns the colour among confident object squares next to (r, c) in sure that lies nearest med, or -1 when
+    none lies within 1.5 SNAP of med. This gives a blurred edge square a neighbour's flat colour instead of the
+    palette entry nearest its blend."""
+    around = sure[max(r - 1, 0):r + 2, max(c - 1, 0):c + 2]
+    colours = np.unique(around[around >= 0])
+    if len(colours) == 0:
+        return -1
+    dist = np.linalg.norm(palette[colours] - med, axis=-1)
+    return int(colours[dist.argmin()]) if dist.min() <= SNAP * 1.5 else -1
 
 
 def agrees(a, b):
@@ -629,12 +664,12 @@ def process(clip_path):
     cells = []
     for t in range(n):
         ox, oy = ux[t] - offs[t][0], uy[t] - offs[t][1]
-        med, rng, c0, r0 = read_cells(c[t], ox, oy, P[t])
+        med, rng, cover, c0, r0 = read_cells(c[t], ox, oy, P[t])
         paper = papers[t] if np.linalg.norm(papers[t] - usual) < 40 else usual
         sat = med.max(-1) - med.min(-1)
         far = np.linalg.norm(med - paper, axis=-1) > prm["paper_gap"]
         flat = rng < prm["flat"]
-        cells.append(dict(med=med, rng=rng, c0=c0, r0=r0, paper=paper, sat=sat, far=far, flat=flat))
+        cells.append(dict(med=med, rng=rng, cover=cover, c0=c0, r0=r0, paper=paper, sat=sat, far=far, flat=flat))
 
     for t, d in enumerate(cells):
         near = [aligned(cells[s], d, "med", np.nan) for s in near_frames(t, (-12, -6, 6, 12))]
@@ -721,18 +756,16 @@ def process(clip_path):
             vals = v[:, r, cl]
             vals = vals[vals > -2]
             if len(vals):
-                u, k = np.unique(vals, return_counts=True)
-                idx[r, cl] = u[k.argmax()]
+                idx[r, cl] = majority(vals)
                 continue
             if raw_tw is not None:
                 rv = raw_tw[:, r, cl]
                 rv = rv[rv > -3]
                 if len(rv) >= 5:
-                    u, k = np.unique(rv, return_counts=True)
-                    idx[r, cl] = u[k.argmax()] if k.max() >= 0.7 * len(rv) else -1
+                    idx[r, cl] = majority(rv)
                     continue
-            if idx[r, cl] >= 0 and lab[t]["best"][r, cl] > SNAP * 1.5:
-                idx[r, cl] = -1
+            if idx[r, cl] >= 0:
+                idx[r, cl] = neighbour_colour(d["med"][r, cl], mine, r, cl, palette)
         if "stick" in d:
             dark = np.r_[luma(palette.astype(float)) < 80, False]
             if d["stick"].any():
@@ -740,6 +773,7 @@ def process(clip_path):
                 idx = np.where(d["stick_box"] & ~d["stick"] & below & dark[idx], -1, idx)
             idx = np.where(d["slanted"], lab[t]["near"], idx)
         idx = np.where(main_parts(idx >= 0), idx, -1)
+        idx = np.where(partial_edge(idx >= 0, d["cover"]), -1, idx)
         before = idx.copy()
         idx = apply_corrections(fix, t, idx, d["c0"], d["r0"], palette, ux[t], uy[t], P[t])
         changed = idx != before
