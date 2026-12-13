@@ -33,11 +33,11 @@ public sealed class TerminalRenderer : IDisposable
     readonly byte[] _utf8 = new byte[8];
 
     int _cols, _rows;
-    int[] _prevFg = [], _prevBg = [];
-    int[] _prevChar = [];
+    readonly ScreenCache _screen = new();
     int _curFg = -1, _curBg = -1;
     bool _fullRedraw = true;
     CellFrame? _last;
+    (int X0, int Y0, int X1, int Y1)? _lastCrab;
 
     public int Columns => _cols;
 
@@ -76,9 +76,7 @@ public sealed class TerminalRenderer : IDisposable
         (_cols, _rows) = (c, r);
         Stats.Event("size", c, r);
         View = new ViewRequest(_cols, _rows, CellShape.HeightToWidth());
-        _prevFg = new int[_cols * _rows];
-        _prevBg = new int[_cols * _rows];
-        _prevChar = new int[_cols * _rows];
+        _screen.Resize(_cols, _rows);
         _fullRedraw = true;
     }
 
@@ -94,14 +92,12 @@ public sealed class TerminalRenderer : IDisposable
         {
             Emit("\x1b[0m\x1b[2J");
             _curFg = _curBg = -1;
-            Array.Fill(_prevFg, -1);
-            Array.Fill(_prevBg, -1);
-            Array.Fill(_prevChar, 0);
+            _screen.Clear();
         }
         bool full = _fullRedraw;
         if (full || _barDirty) LayoutBar();
-        _last = f.Cells;
-        DrawCells(f.Cells);
+        (_last, _lastCrab) = (f.Cells, f.CrabCells);
+        DrawCells(f.Cells, f.CrabCells);
         if (full || _barDirty) DrawBar();
         _fullRedraw = false;
         Flush();
@@ -130,7 +126,7 @@ public sealed class TerminalRenderer : IDisposable
         if (key == _barKey) return;
         for (int r = BarRow; r < BarRow + _barRows && r < _rows; r++)
             for (int c = _barCol; c < _barCol + _barWidth && c < _cols; c++)
-                _prevChar[r * _cols + c] = 0;
+                _screen.Chars[r * _cols + c] = 0;
         _bar = lines;
         _barKey = key;
         _barDirty = true;
@@ -171,11 +167,10 @@ public sealed class TerminalRenderer : IDisposable
     bool UnderBar(int row, int col) =>
         row >= BarRow && row < BarRow + _barRows && col >= _barCol && col < _barCol + _barWidth;
 
-    void DrawCells(CellFrame f)
+    void DrawCells(CellFrame f, (int X0, int Y0, int X1, int Y1)? crab)
     {
-        int cursorRow = -1, cursorCol = -1, cells = _rows * _cols;
-        int slice = Math.Max(cells / SettleFrames, 1);
-        _settleFrom = (_settleFrom + slice) % Math.Max(cells, 1);
+        int cursorRow = -1, cursorCol = -1;
+        _screen.Begin(crab);
         for (int row = 0; row < Math.Min(f.Rows, _rows); row++)
         {
             for (int col = 0; col < Math.Min(f.Cols, _cols); col++)
@@ -183,14 +178,7 @@ public sealed class TerminalRenderer : IDisposable
                 int i = row * f.Cols + col;
                 int ch = f.Chars[i];
                 int fg = f.Fg[i], bg = f.Bg[i];
-                int idx = row * _cols + col;
-                if (UnderBar(row, col)) continue;
-                bool settle = (idx - _settleFrom + cells) % cells < slice;
-                bool same = settle
-                    ? _prevChar[idx] == ch && Near(_prevBg[idx], bg, SettleTolerance) && (ch == ' ' || Near(_prevFg[idx], fg, SettleTolerance))
-                    : _prevChar[idx] == ch && Near(_prevBg[idx], bg, ColourTolerance) && (ch == ' ' || Near(_prevFg[idx], fg, ColourTolerance));
-                if (same) continue;
-                _prevChar[idx] = ch; _prevFg[idx] = fg; _prevBg[idx] = bg;
+                if (UnderBar(row, col) || !_screen.Take(row, col, ch, fg, bg)) continue;
 
                 WriteCell(row, col, ch, fg, bg, cursorRow, cursorCol);
                 _cellsSent++;
@@ -199,13 +187,6 @@ public sealed class TerminalRenderer : IDisposable
             }
         }
     }
-
-    const int ColourTolerance = 24, SettleTolerance = 8, SettleFrames = 20;
-    int _settleFrom;
-
-    static bool Near(int a, int b, int tolerance) =>
-        a == b || a >= 0 && b >= 0 &&
-        Math.Abs((a >> 16 & 255) - (b >> 16 & 255)) + Math.Abs((a >> 8 & 255) - (b >> 8 & 255)) + Math.Abs((a & 255) - (b & 255)) <= tolerance;
 
     /// <summary>
     /// Draws the bar when its content changed, and the cells of the last drawn picture that a narrower bar
@@ -217,7 +198,7 @@ public sealed class TerminalRenderer : IDisposable
         if (_last != null && !_fullRedraw)
         {
             LayoutBar();
-            DrawCells(_last);
+            DrawCells(_last, _lastCrab);
         }
         DrawBar();
         Flush();
@@ -246,7 +227,7 @@ public sealed class TerminalRenderer : IDisposable
             for (int c = cursorCol; c < col; c++)
             {
                 int i = row * _cols + c;
-                sb.Append(Sgr(ref rewriteFg, ref rewriteBg, _prevChar[i], _prevFg[i], _prevBg[i])).Append(Glyph(_prevChar[i]));
+                sb.Append(Sgr(ref rewriteFg, ref rewriteBg, _screen.Chars[i], _screen.Fg[i], _screen.Bg[i])).Append(Glyph(_screen.Chars[i]));
             }
             sb.Append(Sgr(ref rewriteFg, ref rewriteBg, ch, fg, bg)).Append(Glyph(ch));
             var rewrite = sb.ToString();
@@ -266,7 +247,7 @@ public sealed class TerminalRenderer : IDisposable
         for (int c = from; c < to; c++)
         {
             int i = row * _cols + c;
-            if (UnderBar(row, c) || _prevChar[i] == 0 || _prevBg[i] < 0 || _prevChar[i] != ' ' && _prevFg[i] < 0) return false;
+            if (UnderBar(row, c) || _screen.Chars[i] == 0 || _screen.Bg[i] < 0 || _screen.Chars[i] != ' ' && _screen.Fg[i] < 0) return false;
         }
         return true;
     }

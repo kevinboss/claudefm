@@ -84,6 +84,7 @@ Every metric except `ms` skips the start of each clip:
 - `ghost`: cells per frame next to the drawn crab showing a crab colour outside the crab.
 - `halo`: cells per frame where the scene behind the crab fell back to the plain background colour.
 - `dropout`: how often a part of the crab, such as a stick or page, drops out and reappears.
+- `stale`: percentage of cells in the crab's box where the terminal would still show an older picture, because the renderer skipped a small change (see [Sending only what changed](docs/design/terminal.md#sending-only-what-changed)).
 - `ms`: process CPU time per frame, decoding included.
 
 ### Options
@@ -386,6 +387,7 @@ For changes that affect the picture or rendering, include `claudefm test` output
   - `Pixels.cs`: SIMD pixel helpers.
   - `NowPlaying.cs`: title ticker reader.
   - `TerminalRenderer.cs`: diffed terminal output and corner box.
+  - `ScreenCache.cs`: what the terminal shows and which cells to send.
   - `Wall.cs`: light and dark walls, dissolves, fades and stage.
   - `ZenLoop.cs`: zen mode loop loader and renderer.
   - `zen.bin`: embedded zen mode loop.

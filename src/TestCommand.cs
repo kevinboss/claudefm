@@ -40,9 +40,9 @@ sealed class TestCommand : Command<TestCommand.Settings>
         public string? Only { get; init; }
     }
 
-    static readonly string[] Names = ["held", "flicker", "wobble", "ghost", "halo", "dropout", "ms"];
-    static readonly double[] Slack = [1, 1, 1, 0.3, 0.3, 1, 0];
-    const int CpuMetric = 6;
+    static readonly string[] Names = ["held", "flicker", "wobble", "ghost", "halo", "dropout", "stale", "ms"];
+    static readonly double[] Slack = [1, 1, 1, 0.3, 0.3, 1, 0.3, 0];
+    const int CpuMetric = 7;
 
     /// <summary>
     /// Runs every clip at every size, prints the metrics next to the baseline, and returns 1 when a metric got worse
@@ -107,7 +107,7 @@ sealed class TestCommand : Command<TestCommand.Settings>
                     failed++;
                     continue;
                 }
-                double[] values = [m.Held, m.Flicker, m.Wobble, m.Ghost, m.Halo, m.Dropout, m.Ms];
+                double[] values = [m.Held, m.Flicker, m.Wobble, m.Ghost, m.Halo, m.Dropout, m.Stale, m.Ms];
                 measured[key] = values.Select(v => Math.Round(v, 2)).ToArray();
                 baseline.TryGetValue(key, out var b);
                 if (b == null && !settings.Update) unknown++;

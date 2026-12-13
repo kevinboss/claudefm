@@ -3,12 +3,16 @@
 ## Sending only what changed
 
 Sending every cell of the screen 15 times a second would overwhelm slow terminals and SSH links.
-`TerminalRenderer` remembers what is on screen and sends a cell only when its character or colour changed.
+`TerminalRenderer` remembers what is on screen in a `ScreenCache` and sends a cell only when its character or colour changed.
 It ignores the small colour changes that video compression causes, which keeps the data volume low (see [CPU and bandwidth](../usage.md#cpu-and-bandwidth)).
 
 After a slow fade, ignoring small changes could leave cells slightly off their final colour.
 In every frame, `TerminalRenderer` therefore rechecks one part of the screen more strictly, and the part moves on each time.
 Soon after a fade ends, every cell has its exact colour.
+
+Every change in the crab's box, in this frame or the last, is sent.
+Its shades, such as the outline of an arm held over its body, lie closer together than the colour difference the renderer ignores.
+Ignoring small changes there would leave the old outline on screen after the arm moves.
 
 The renderer also keeps its output short, for example by redrawing a small gap of unchanged cells when that is shorter than moving the cursor.
 

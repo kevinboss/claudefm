@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace ClaudeFm;
 
-sealed record ClipMetrics(double Held, double Flicker, double Wobble, double Ghost, double Halo, double Dropout, double Ms);
+sealed record ClipMetrics(double Held, double Flicker, double Wobble, double Ghost, double Halo, double Dropout, double Stale, double Ms);
 
 static class RenderTest
 {
@@ -69,7 +69,39 @@ static class RenderTest
             Ghost: ghost,
             Halo: used.Average(f => (double)f.Halo / (AsciiAnalyzer.SamplesX * AsciiAnalyzer.SamplesY)),
             Dropout: Dropout(used),
+            Stale: Stale(frames, start),
             Ms: cpuMs / frames.Count);
+    }
+
+    /// <summary>
+    /// Returns the percentage of cells in the crab's box, from <paramref name="start"/> on, that the terminal leaves
+    /// showing something other than the frame, because <see cref="ScreenCache"/> skipped the change.
+    /// </summary>
+    static double Stale(List<VideoFrame> frames, double start)
+    {
+        var screen = new ScreenCache();
+        long stale = 0, crab = 0;
+        foreach (var f in frames)
+        {
+            var c = f.Cells;
+            if (screen.Cols != c.Cols || screen.Rows != c.Rows) screen.Resize(c.Cols, c.Rows);
+            screen.Begin(f.CrabCells);
+            for (int row = 0; row < c.Rows; row++)
+                for (int col = 0; col < c.Cols; col++)
+                {
+                    int i = row * c.Cols + col;
+                    screen.Take(row, col, c.Chars[i], c.Fg[i], c.Bg[i]);
+                }
+            if (f.Pts < start || f.CrabCells is not var (x0, y0, x1, y1)) continue;
+            for (int row = y0; row <= y1; row++)
+                for (int col = x0; col <= x1; col++)
+                {
+                    int i = row * c.Cols + col;
+                    crab++;
+                    if (screen.Chars[i] != c.Chars[i] || screen.Bg[i] != c.Bg[i] || c.Chars[i] != ' ' && screen.Fg[i] != c.Fg[i]) stale++;
+                }
+        }
+        return crab == 0 ? 0 : 100.0 * stale / crab;
     }
 
     static int CrabAt(CrabSprite s, int c, int r) =>
