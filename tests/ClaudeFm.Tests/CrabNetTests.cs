@@ -140,18 +140,18 @@ public class CrabNetTests
         var patches = Sample(rgb, t.Width, t.Height, t.OriginX + c0 * t.Pitch - t.Left, t.OriginY + r0 * t.Pitch - t.Top, t.Pitch, rows, cols);
         var expected = Forward(reference, patches, rows, cols);
 
-        var results = new List<(int[] Colours, float[] Outputs)>();
+        var results = new List<(int[] Colours, int[] Unsnapped, float[] Outputs)>();
         foreach (bool accelerated in new[] { true, false })
             Resources.WithAcceleration(accelerated, () =>
             {
                 var net = CrabNet.Load();
                 var sprite = net.Read(rules, rgb, t.Width, t.Height, t.Left, t.Top);
-                results.Add((sprite.Colours, net.Outputs[..(rows * padded * 4)].ToArray()));
+                results.Add((sprite.Colours, net.Unsnapped[..sprite.Colours.Length].ToArray(), net.Outputs[..(rows * padded * 4)].ToArray()));
             });
         Assert.Equal(results[0].Colours, results[1].Colours);
         Assert.Equal(results[0].Outputs, results[1].Outputs);
 
-        var (colours, outputs) = results[0];
+        var (_, colours, outputs) = results[0];
         int compared = 0;
         for (int r = ctx; r < rows - ctx; r++)
             for (int c = ctx; c < cols - ctx; c++)

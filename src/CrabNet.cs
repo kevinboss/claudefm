@@ -13,7 +13,6 @@ sealed unsafe class CrabNet
     const int Block = 4;
     const int Margin = 14;
     const float High = 0.7f, Low = 0.3f;
-    const float HoldColour = 8;
     const float ThinFloor = 0.2f;
 
     readonly int _width, _layers;
@@ -25,6 +24,9 @@ sealed unsafe class CrabNet
     int[] _xa = [], _xb = [];
     int[] _own = [], _lastOwn = [];
     float[] _prob = [];
+    int[] _shadeOf = [], _raw = [], _before = [];
+    internal ReadOnlySpan<int> Unsnapped => _raw;
+    readonly ShadePalette _shades = new();
     int _lastCols, _lastRows;
     double _lastPitch, _lastX, _lastY;
     bool _hasLast;
@@ -102,15 +104,19 @@ sealed unsafe class CrabNet
     }
 
     /// <summary>Forgets the last frame's decisions.</summary>
-    public void Reset() => _hasLast = false;
+    public void Reset()
+    {
+        _hasLast = false;
+        _shades.Reset();
+    }
 
     /// <summary>
     /// Returns the network's squares on the grid of <paramref name="rules"/>: for the squares within 14 of the
     /// coloured squares, it reads 8 x 8 points per square of the RGB24 picture <paramref name="rgb"/> of
     /// <paramref name="w"/> x <paramref name="h"/> taken at frame position (<paramref name="left"/>,
     /// <paramref name="top"/>) and decides whether each square is solid and its colour. A square solid in the last
-    /// frame stays solid while its probability is over 0.3, others need 0.7, and it keeps its last colour while the
-    /// new one is within 8 of it. Colourless squares of the rules next to the network's squares are kept when their
+    /// frame stays solid while its probability is over 0.3, others need 0.7, and its colour snaps to one
+    /// of the crab's shades (see <see cref="ShadePalette"/>). Colourless squares of the rules next to the network's squares are kept when their
     /// probability is at least 0.2. Squares further out have none. Coloured squares of the rules the network drops
     /// are marked as blends. Without coloured squares the rules' squares are returned unchanged.
     /// </summary>
@@ -134,6 +140,7 @@ sealed unsafe class CrabNet
         int n = rules.Cols * rules.Rows;
         if (_own.Length < n) _own = new int[n];
         if (_prob.Length < n) _prob = new float[n];
+        if (_shadeOf.Length < n) (_shadeOf, _raw, _before) = (new int[n], new int[n], new int[n]);
         Array.Fill(_own, -1, 0, n);
         Array.Clear(_prob, 0, n);
         var colours = new int[n];
@@ -153,6 +160,7 @@ sealed unsafe class CrabNet
     {
         int ctx = _layers;
         double p = rules.Pitch;
+        _shades.Begin();
         for (int r = r0; r < r1; r++)
             for (int c = c0; c < c1; c++)
             {
@@ -162,8 +170,15 @@ sealed unsafe class CrabNet
                 int colour = -1;
                 if (before >= 0 ? prob > Low : prob > High)
                     colour = Channel(_out[o + 1]) << 16 | Channel(_out[o + 2]) << 8 | Channel(_out[o + 3]);
-                if (colour >= 0 && before >= 0 && PixelArt.Distance(before, colour) < HoldColour) colour = before;
-                colours[k] = _own[k] = colour;
+                _shadeOf[k] = colour < 0 ? -1 : _shades.Add(colour);
+                (_raw[k], _before[k]) = (colour, before);
+            }
+        _shades.End();
+        for (int r = r0; r < r1; r++)
+            for (int c = c0; c < c1; c++)
+            {
+                int k = r * rules.Cols + c;
+                colours[k] = _own[k] = _shadeOf[k] < 0 ? -1 : _shades.Colour(_shadeOf[k], _raw[k], _before[k]);
             }
     }
 

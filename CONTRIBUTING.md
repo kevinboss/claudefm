@@ -375,6 +375,7 @@ For changes that affect the picture or rendering, include `claudefm test` output
   - `CrabSprite.cs`: rule-based crab reading and block drawing.
   - `PixelArt.cs`: fallback coloured-cell drawing.
   - `CrabNet.cs`: crab square network.
+  - `ShadePalette.cs`: the crab's shades that the network's colours snap to.
   - `crab.bin`: crab network weights.
   - `AsciiAnalyzer.cs`: scene analysis and cell selection.
   - `GlyphNet.cs`: scene character network.
