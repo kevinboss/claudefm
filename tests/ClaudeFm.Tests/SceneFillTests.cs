@@ -73,7 +73,8 @@ public class SceneFillTests
         int[] secondChars = [5, 6, 7, 8];
         secondChars.CopyTo(second.Chars, 0);
         hold.Apply(second, hidden, fw, [1], 1 / 15.0);
-        Assert.Equal(new[] { 5, 6, 2, 3 }, second.Chars);
+        int[] expected = [5, 6, 2, 3];
+        Assert.Equal(expected, second.Chars);
     }
 
     [Fact]

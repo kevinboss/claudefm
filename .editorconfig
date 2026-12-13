@@ -1,6 +1,8 @@
 root = true
 
 [*.cs]
+# The Queue suffix names real queues, and no other assembly references this app.
+dotnet_diagnostic.CA1711.severity = none
 dotnet_diagnostic.S6640.severity = none
 dotnet_diagnostic.S3265.severity = none
 resharper_access_to_disposed_closure_highlighting = none

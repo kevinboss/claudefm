@@ -43,6 +43,7 @@ sealed class TestCommand : Command<TestCommand.Settings>
     static readonly string[] Names = ["held", "flicker", "wobble", "ghost", "halo", "dropout", "stale", "ms"];
     static readonly double[] Slack = [1, 1, 1, 0.3, 0.3, 1, 0.3, 0];
     const int CpuMetric = 7;
+    static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
 
     /// <summary>
     /// Runs every clip at every size, prints the metrics next to the baseline, and returns 1 when a metric got worse
@@ -139,7 +140,7 @@ sealed class TestCommand : Command<TestCommand.Settings>
                 return 1;
             }
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(settings.Baseline))!);
-            File.WriteAllText(settings.Baseline, JsonSerializer.Serialize(measured, new JsonSerializerOptions { WriteIndented = true }) + "\n");
+            File.WriteAllText(settings.Baseline, JsonSerializer.Serialize(measured, IndentedJson) + "\n");
             AnsiConsole.MarkupLine($"Baseline written to {settings.Baseline}.");
             return 0;
         }

@@ -444,7 +444,7 @@ sealed unsafe class PulseAudioOutput : AudioOutput
         {
             pa_stream_set_state_callback(_stream, null, IntPtr.Zero);
             pa_stream_set_write_callback(_stream, null, IntPtr.Zero);
-            pa_stream_disconnect(_stream);
+            _ = pa_stream_disconnect(_stream);
             pa_stream_unref(_stream);
             _stream = IntPtr.Zero;
         }
@@ -564,10 +564,10 @@ sealed unsafe class WinMmAudioOutput : AudioOutput
     void CloseDevice()
     {
         if (_handle == IntPtr.Zero) return;
-        waveOutReset(_handle);
+        _ = waveOutReset(_handle);
         for (int i = 0; i < BufferCount; i++)
-            waveOutUnprepareHeader(_handle, &_headers[i], (uint)sizeof(WaveHdr));
-        waveOutClose(_handle);
+            _ = waveOutUnprepareHeader(_handle, &_headers[i], (uint)sizeof(WaveHdr));
+        _ = waveOutClose(_handle);
         _handle = IntPtr.Zero;
     }
 
@@ -579,7 +579,7 @@ sealed unsafe class WinMmAudioOutput : AudioOutput
 
     protected override void Interrupt()
     {
-        if (_handle != IntPtr.Zero) waveOutReset(_handle);
+        if (_handle != IntPtr.Zero) _ = waveOutReset(_handle);
         _done.Set();
     }
 
@@ -597,7 +597,7 @@ sealed unsafe class WinMmAudioOutput : AudioOutput
                     if (Stopwatch.GetElapsedTime(waitStart) > StallTime) throw new IOException("waveOut stopped playing");
                     _done.WaitOne(WaitRound);
                 }
-                waveOutUnprepareHeader(_handle, hdr, (uint)sizeof(WaveHdr));
+                _ = waveOutUnprepareHeader(_handle, hdr, (uint)sizeof(WaveHdr));
             }
             var n = Math.Min(pcm.Length, BufferBytes - _fill);
             pcm[..n].CopyTo(new Span<byte>((byte*)hdr->Data + _fill, n));
@@ -621,7 +621,7 @@ sealed unsafe class WinMmAudioOutput : AudioOutput
         if (rc == 0)
         {
             rc = waveOutWrite(_handle, hdr, (uint)sizeof(WaveHdr));
-            if (rc != 0) waveOutUnprepareHeader(_handle, hdr, (uint)sizeof(WaveHdr));
+            if (rc != 0) _ = waveOutUnprepareHeader(_handle, hdr, (uint)sizeof(WaveHdr));
         }
         if (rc != 0)
         {

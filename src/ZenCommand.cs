@@ -191,7 +191,7 @@ sealed class ZenCommand : Command<ZenCommand.Settings>
             foreach (int m in members) counts[m]++;
             var small = Enumerable.Range(0, poses.Count).Where(p => counts[p] > 0 && counts[p] < MinPoseFrames).OrderBy(p => counts[p]).ToList();
             if (small.Count == 0 || counts.Count(c => c > 0) < 2) break;
-            var others = poses.Select((image, p) => p != small[0] && counts[p] > 0 ? image : null).ToList();
+            IReadOnlyList<int[]?> others = poses.Select((image, p) => p != small[0] && counts[p] > 0 ? image : null).ToList();
             for (int f = 0; f < grids.Count; f++)
                 if (members[f] == small[0]) members[f] = Nearest(others, grids[f], out _);
         }
