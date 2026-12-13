@@ -5,7 +5,8 @@ import pyte
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageStat
 
 COLS, ROWS, CW, CH = 160, 45, 8, 16
-SKIP, KEEP, FPS = 4.0, 8.0, 10
+SKIP, KEEP, FPS = 4.0, 8.0, 15
+END_UPDATE = b"\x1b[?2026l"
 SPAN, SHORTEST, LONGEST = 15.0, 5.0, 10.0
 FONT = "/usr/share/fonts/TTF/DejaVuSansMono.ttf"
 
@@ -68,19 +69,24 @@ def draw(screen, font):
     return img
 
 
-def loop(thumbs):
+def loop(times, thumbs):
     """
     Returns the first frame and the frame count of the window whose frame after the last is closest to its first.
     Saturation counts four times as much as brightness so the match includes the colourful crab as well as the grey scene.
     """
-    best = (float("inf"), 0, len(thumbs))
-    for count in range(int(SHORTEST * FPS), int(LONGEST * FPS) + 1):
-        for first in range(len(thumbs) - count):
-            (la, sa), (lb, sb) = thumbs[first], thumbs[first + count]
+    best = (float("inf"), 0, len(thumbs) - 1)
+    for first in range(len(thumbs)):
+        for end in range(first + 1, len(thumbs)):
+            length = times[end] - times[first]
+            if length < SHORTEST:
+                continue
+            if length > LONGEST:
+                break
+            (la, sa), (lb, sb) = thumbs[first], thumbs[end]
             diff = (ImageStat.Stat(ImageChops.difference(la, lb)).mean[0]
                     + 4 * ImageStat.Stat(ImageChops.difference(sa, sb)).mean[0])
             if diff < best[0]:
-                best = (diff, first, count)
+                best = (diff, first, end - first)
     return best[1], best[2]
 
 
@@ -99,24 +105,34 @@ def main():
     screen = pyte.Screen(COLS, ROWS)
     stream = pyte.ByteStream(screen)
     with tempfile.TemporaryDirectory() as tmp:
-        at, thumbs = 0, []
-        for k in range(int(span * FPS)):
-            t = SKIP + k / FPS
-            while at < len(pieces) and pieces[at][0] <= t:
-                stream.feed(pieces[at][1])
-                at += 1
-            img = draw(screen, font)
-            img.save(f"{tmp}/{k:04d}.png")
-            small = img.resize((COLS * 2, ROWS * 2), Image.BILINEAR)
-            thumbs.append((small.convert("L"), small.convert("HSV").getchannel("S")))
-        first, count = 0, len(thumbs)
+        times, thumbs = [], []
+        for t, data in pieces:
+            if t > SKIP + span:
+                break
+            parts = data.split(END_UPDATE)
+            for i, part in enumerate(parts):
+                stream.feed(part if i == len(parts) - 1 else part + END_UPDATE)
+                if i == len(parts) - 1 or t < SKIP:
+                    continue
+                img = draw(screen, font)
+                img.save(f"{tmp}/{len(times):04d}.png")
+                small = img.resize((COLS * 2, ROWS * 2), Image.BILINEAR)
+                thumbs.append((small.convert("L"), small.convert("HSV").getchannel("S")))
+                times.append(t)
+        first, count = 0, len(times) - 1
         if a.loop:
-            first, count = loop(thumbs)
-            print(f"loop from {first / FPS:.1f} s, {count / FPS:.1f} s long")
-        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-framerate", str(FPS), "-start_number", str(first),
-                        "-i", f"{tmp}/%04d.png", "-frames:v", str(count),
+            first, count = loop(times, thumbs)
+            print(f"loop from {times[first] - SKIP:.1f} s, {times[first + count] - times[first]:.1f} s long")
+        os.mkdir(f"{tmp}/gif")
+        shown = 0
+        for k in range(first, first + count):
+            for _ in range(max(1, round((times[k + 1] - times[k]) * FPS))):
+                os.symlink(f"{tmp}/{k:04d}.png", f"{tmp}/gif/{shown:04d}.png")
+                shown += 1
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-framerate", str(FPS), "-i", f"{tmp}/gif/%04d.png",
                         "-vf", "split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=none",
                         a.out], check=True)
+        print(f"{count} frames, {count / (times[first + count] - times[first]):.1f} per second")
     print(a.out, os.path.getsize(a.out) // 1024, "KiB")
 
 

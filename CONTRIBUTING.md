@@ -336,6 +336,7 @@ Pass `--preview DIR` to write every size and a contact sheet to `DIR`.
 ## Demo GIF
 
 `docs/demo.py` runs the Linux release build (`dist/linux-x64/claudefm`) in a pseudo-terminal and writes `docs/claudefm-demo.gif`.
+It captures every frame claudefm draws with its timing, so the GIF matches the terminal.
 Run it from the repository root after `./build.sh`:
 
 ```bash
@@ -344,8 +345,9 @@ python3 docs/demo.py [input] [--out FILE] [--loop]
 
 Without `input` it records the live stream; pass a recording for reproducible output.
 With `--loop` it captures 15 seconds after the 4-second skip and keeps the 5 to 10 seconds whose following frame matches the first frame best, so the GIF loops without a visible jump.
-The current GIF is `boat-rowing.ts` from the maintainer's `CLIPS`, recorded with `--loop`.
 It requires `pyte` and `Pillow`, and plays sound while recording.
+
+The current GIF is `boat-rowing.ts` from the maintainer's `CLIPS`, recorded with `--loop`.
 
 ## Pull requests
 
