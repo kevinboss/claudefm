@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace ClaudeFm;
 
 public sealed class CellFrame(int cols, int rows)
@@ -30,6 +32,10 @@ public sealed class VideoFrame(ViewRequest view, double pts, CellFrame cells)
     internal (int X, int Y, int W, int H) SourceBox { get; init; }
 }
 
+[SuppressMessage(
+    "Naming",
+    "CA1711:Identifiers should not have incorrect suffix",
+    Justification = "A bounded producer/consumer queue, named like FFmpeg's own FrameQueue. Nothing outside this repository references it.")]
 public sealed class FrameQueue(int capacity, Action? onFirst = null)
 {
     readonly Queue<VideoFrame> _items = new();

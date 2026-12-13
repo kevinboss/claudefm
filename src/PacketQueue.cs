@@ -1,7 +1,12 @@
+using System.Diagnostics.CodeAnalysis;
 using FFmpeg.AutoGen;
 
 namespace ClaudeFm;
 
+[SuppressMessage(
+    "Naming",
+    "CA1711:Identifiers should not have incorrect suffix",
+    Justification = "A bounded producer/consumer queue, named like FFmpeg's own PacketQueue. Nothing outside this repository references it.")]
 public sealed unsafe class PacketQueue(double seconds, int maxPackets)
 {
     readonly Queue<(IntPtr Packet, double Time)> _items = new();
