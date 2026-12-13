@@ -84,6 +84,8 @@ Every metric except `ms` skips the start of each clip:
 - `ghost`: cells per frame next to the drawn crab showing a crab colour outside the crab.
 - `halo`: cells per frame where the scene behind the crab fell back to the plain background colour.
 - `dropout`: how often a part of the crab, such as a stick or page, drops out and reappears.
+- `leftover`: cells per frame within 4 cells of the drawn crab that show a character or colour where the video is flat, such as characters kept behind the crab for too long.
+  On the boat clips it also counts sea dots the fill continues below the boat, so compare only against the baseline.
 - `stale`: percentage of cells in the crab's box where the terminal would still show an older picture, because the renderer skipped a small change (see [Sending only what changed](docs/design/terminal.md#sending-only-what-changed)).
 - `ms`: process CPU time per frame, decoding included.
 

@@ -50,11 +50,12 @@ sealed class TestCommand : Command<TestCommand.Settings>
         "ghost",
         "halo",
         "dropout",
+        "leftover",
         "stale",
         "ms",
     ];
-    static readonly double[] Slack = [1, 1, 1, 0.3, 0.3, 1, 0.3, 0];
-    const int CpuMetric = 7;
+    static readonly double[] Slack = [1, 1, 1, 0.3, 0.3, 1, 1, 0.3, 0];
+    const int CpuMetric = 8;
     static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
 
     /// <summary>
@@ -165,6 +166,7 @@ sealed class TestCommand : Command<TestCommand.Settings>
                 m.Ghost,
                 m.Halo,
                 m.Dropout,
+                m.Leftover,
                 m.Stale,
                 m.Ms,
             ];

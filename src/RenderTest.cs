@@ -10,6 +10,7 @@ sealed record ClipMetrics(
     double Ghost,
     double Halo,
     double Dropout,
+    double Leftover,
     double Stale,
     double Ms
 );
@@ -23,6 +24,8 @@ static class RenderTest
     const int Reach = 4;
     const int MinPart = 5;
     const float CrabColour = 36;
+    const float FlatSpread = 24;
+    const int FullBlock = 0x2588;
     const int StillDifference = 8;
     const int SceneGap = 6;
     const double SceneShare = 0.001;
@@ -101,9 +104,63 @@ static class RenderTest
                 (double)f.Halo / (AsciiAnalyzer.SamplesX * AsciiAnalyzer.SamplesY)
             ),
             Dropout: Dropout(used),
+            Leftover: used.Average(Leftover),
             Stale: Stale(frames, start),
             Ms: cpuMs / frames.Count
         );
+    }
+
+    /// <summary>
+    /// Returns the number of cells outside the drawn crab and within 4 cells of its box where the video is flat, yet
+    /// the cell shows a visible character or a colour far from the video's.
+    /// </summary>
+    static double Leftover(VideoFrame f)
+    {
+        if (f.Source is not { } source || f.Drawn is not { } drawn)
+            return 0;
+        var (bx, by, bw, bh) = f.SourceBox;
+        var cells = f.Cells;
+        int line = bw * AsciiAnalyzer.SamplesX * 3,
+            count = 0;
+        for (int y = by; y < by + bh; y++)
+        for (int x = bx; x < bx + bw; x++)
+        {
+            int o = y * cells.Cols + x;
+            if (drawn[o])
+                continue;
+            int at =
+                (y - by) * AsciiAnalyzer.SamplesY * line + (x - bx) * AsciiAnalyzer.SamplesX * 3;
+            float r = 0,
+                g = 0,
+                b = 0;
+            for (int sy = 0; sy < AsciiAnalyzer.SamplesY; sy++)
+            for (int sx = 0; sx < AsciiAnalyzer.SamplesX; sx++)
+            {
+                int p = at + sy * line + sx * 3;
+                (r, g, b) = (r + source[p], g + source[p + 1], b + source[p + 2]);
+            }
+            int n = AsciiAnalyzer.SamplesX * AsciiAnalyzer.SamplesY;
+            int mean = PixelArt.Pack(r / n, g / n, b / n);
+            bool flat = true;
+            for (int sy = 0; sy < AsciiAnalyzer.SamplesY && flat; sy++)
+            for (int sx = 0; sx < AsciiAnalyzer.SamplesX && flat; sx++)
+            {
+                int p = at + sy * line + sx * 3;
+                flat =
+                    Distance(mean, source[p] << 16 | source[p + 1] << 8 | source[p + 2])
+                    <= FlatSpread;
+            }
+            if (!flat)
+                continue;
+            int ch = cells.Chars[o],
+                fg = cells.Fg[o],
+                bg = cells.Bg[o];
+            bool full = ch == FullBlock;
+            bool plain = full || ch == ' ' || Distance(fg, bg) < CrabColour;
+            if (!plain || Distance(full ? fg : bg, mean) > CrabColour)
+                count++;
+        }
+        return count;
     }
 
     /// <summary>
