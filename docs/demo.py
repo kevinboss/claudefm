@@ -2,10 +2,11 @@
 import argparse, fcntl, os, pty, select, signal, struct, subprocess, sys, tempfile, termios, time
 
 import pyte
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageStat
 
 COLS, ROWS, CW, CH = 160, 45, 8, 16
 SKIP, KEEP, FPS = 4.0, 8.0, 10
+SPAN, SHORTEST, LONGEST = 15.0, 5.0, 10.0
 FONT = "/usr/share/fonts/TTF/DejaVuSansMono.ttf"
 
 
@@ -67,27 +68,53 @@ def draw(screen, font):
     return img
 
 
+def loop(thumbs):
+    """
+    Returns the first frame and the frame count of the window whose frame after the last is closest to its first.
+    Saturation counts four times as much as brightness so the match includes the colourful crab as well as the grey scene.
+    """
+    best = (float("inf"), 0, len(thumbs))
+    for count in range(int(SHORTEST * FPS), int(LONGEST * FPS) + 1):
+        for first in range(len(thumbs) - count):
+            (la, sa), (lb, sb) = thumbs[first], thumbs[first + count]
+            diff = (ImageStat.Stat(ImageChops.difference(la, lb)).mean[0]
+                    + 4 * ImageStat.Stat(ImageChops.difference(sa, sb)).mean[0])
+            if diff < best[0]:
+                best = (diff, first, count)
+    return best[1], best[2]
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("input", nargs="?")
     p.add_argument("--out", default="docs/claudefm-demo.gif")
+    p.add_argument("--loop", action="store_true",
+                   help=f"capture {SPAN:g} s and keep the {SHORTEST:g} to {LONGEST:g} s whose following frame is closest to the first")
     a = p.parse_args()
     args = ([a.input] if a.input else []) + []
-    pieces = record(args, SKIP + KEEP + 1)
+    span = SPAN if a.loop else KEEP
+    pieces = record(args, SKIP + span + 1)
 
     font = ImageFont.truetype(FONT, 13)
     screen = pyte.Screen(COLS, ROWS)
     stream = pyte.ByteStream(screen)
     with tempfile.TemporaryDirectory() as tmp:
-        frame, at = 0, 0
-        for k in range(int(KEEP * FPS)):
+        at, thumbs = 0, []
+        for k in range(int(span * FPS)):
             t = SKIP + k / FPS
             while at < len(pieces) and pieces[at][0] <= t:
                 stream.feed(pieces[at][1])
                 at += 1
-            draw(screen, font).save(f"{tmp}/{frame:04d}.png")
-            frame += 1
-        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-framerate", str(FPS), "-i", f"{tmp}/%04d.png",
+            img = draw(screen, font)
+            img.save(f"{tmp}/{k:04d}.png")
+            small = img.resize((COLS * 2, ROWS * 2), Image.BILINEAR)
+            thumbs.append((small.convert("L"), small.convert("HSV").getchannel("S")))
+        first, count = 0, len(thumbs)
+        if a.loop:
+            first, count = loop(thumbs)
+            print(f"loop from {first / FPS:.1f} s, {count / FPS:.1f} s long")
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-framerate", str(FPS), "-start_number", str(first),
+                        "-i", f"{tmp}/%04d.png", "-frames:v", str(count),
                         "-vf", "split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=none",
                         a.out], check=True)
     print(a.out, os.path.getsize(a.out) // 1024, "KiB")
