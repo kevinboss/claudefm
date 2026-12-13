@@ -915,7 +915,7 @@ public sealed class AsciiAnalyzer
         );
     }
 
-    static int Percentile(Span<int> hist, int n, double p)
+    static int Percentile(ReadOnlySpan<int> hist, int n, double p)
     {
         int target = (int)(n * p),
             acc = 0;
