@@ -12,7 +12,7 @@ Every commit must still build, and every link must resolve in that commit.
 
 ## Commits
 
-- Commit messages follow the `commit` skill (Conventional Commits), subject only, and releases follow the `release` skill.
+- Commit messages follow the `commit` skill (Conventional Commits).
 - Never stage recordings, dumps or anything from the clips folder.
 - Scopes:
   - `scene`: scene characters (AsciiAnalyzer, GlyphNet, ScrollFollow, SceneRecall, SceneFill, FillHold, EdgeFill).
@@ -26,6 +26,11 @@ Every commit must still build, and every link must resolve in that commit.
   - `build`: `build.sh`, `build.ps1`, the project file, FFmpeg loading.
   - `icon`: the program icon and `tools/icon.py`.
   - `packaging`: `packaging/` (desktop entry, AUR package).
+
+## Releases
+
+- Releases follow the `release` skill.
+  The workflows take the version from the tag, so a release needs no commit.
 
 ## Docs
 
