@@ -19,8 +19,12 @@ static class FFmpegLoader
         }
         else if (OperatingSystem.IsLinux())
         {
-            ffmpeg.RootPath = new[] { "/usr/lib/x86_64-linux-gnu", "/usr/lib64", "/usr/lib" }
-                .FirstOrDefault(d => File.Exists(Path.Combine(d, FileName("avcodec")))) ?? "/usr/lib";
+            ffmpeg.RootPath = new[]
+            {
+                "/usr/lib/x86_64-linux-gnu",
+                "/usr/lib64",
+                "/usr/lib",
+            }.FirstOrDefault(d => File.Exists(Path.Combine(d, FileName("avcodec")))) ?? "/usr/lib";
         }
 
         ffmpeg.av_log_set_level(ffmpeg.AV_LOG_QUIET);

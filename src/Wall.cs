@@ -2,17 +2,37 @@ using System.Diagnostics;
 
 namespace ClaudeFm;
 
-enum Layer { Wall, Video, Zen, DarkWall }
+enum Layer
+{
+    Wall,
+    Video,
+    Zen,
+    DarkWall,
+}
 
 sealed class Wall(int[] chars, Random rng)
 {
     const double ShimmerShare = 0.02;
     static readonly float[] Levels = [0.3f, 0.45f, 0.6f, 0.75f, 0.9f];
-    static readonly HashSet<int> Hatching = ['/', '\\', '<', '>', 'X', '≡', '=', '-', '■', '#', '▒'];
+    static readonly HashSet<int> Hatching =
+    [
+        '/',
+        '\\',
+        '<',
+        '>',
+        'X',
+        '≡',
+        '=',
+        '-',
+        '■',
+        '#',
+        '▒',
+    ];
 
     readonly int[] _chars = chars.Where(Hatching.Contains).ToArray();
     int[] _level = [];
-    int _low, _high;
+    int _low,
+        _high;
 
     public CellFrame Cells { get; private set; } = new(0, 0);
 
@@ -38,13 +58,16 @@ sealed class Wall(int[] chars, Random rng)
     public void Step()
     {
         int cells = _level.Length;
-        if (cells == 0) return;
+        if (cells == 0)
+            return;
         int count = Math.Max((int)Math.Round(cells * ShimmerShare), 1);
         for (int k = 0; k < count; k++)
         {
             int i = rng.Next(cells);
-            if (rng.Next(2) == 0) Cells.Chars[i] = _chars[rng.Next(_chars.Length)];
-            else SetLevel(i, (_level[i] + 1 + rng.Next(Levels.Length - 1)) % Levels.Length);
+            if (rng.Next(2) == 0)
+                Cells.Chars[i] = _chars[rng.Next(_chars.Length)];
+            else
+                SetLevel(i, (_level[i] + 1 + rng.Next(Levels.Length - 1)) % Levels.Length);
         }
     }
 
@@ -56,7 +79,8 @@ sealed class Wall(int[] chars, Random rng)
 
     internal static int Mix(int a, int b, float t)
     {
-        int Channel(int shift) => (int)Math.Round((a >> shift & 255) + ((b >> shift & 255) - (a >> shift & 255)) * t);
+        int Channel(int shift) =>
+            (int)Math.Round((a >> shift & 255) + ((b >> shift & 255) - (a >> shift & 255)) * t);
         return Channel(16) << 16 | Channel(8) << 8 | Channel(0);
     }
 }
@@ -76,7 +100,8 @@ sealed class Dissolve : ITransition
     public Dissolve(int cells, double seconds, Random rng)
     {
         _at = new float[cells];
-        for (int i = 0; i < cells; i++) _at[i] = (float)(rng.NextDouble() * seconds);
+        for (int i = 0; i < cells; i++)
+            _at[i] = (float)(rng.NextDouble() * seconds);
         Seconds = seconds;
     }
 
@@ -102,7 +127,9 @@ sealed class Dissolve : ITransition
 
 sealed class Fade : ITransition
 {
-    public const int Steps = 9, DefaultBackground = 0x1C1C1C, DefaultForeground = 0xCCCCCC;
+    public const int Steps = 9,
+        DefaultBackground = 0x1C1C1C,
+        DefaultForeground = 0xCCCCCC;
 
     readonly float[] _charAt;
 
@@ -110,7 +137,8 @@ sealed class Fade : ITransition
     public Fade(int cells, double seconds, Random rng)
     {
         _charAt = new float[cells];
-        for (int i = 0; i < cells; i++) _charAt[i] = (float)(rng.NextDouble() * seconds);
+        for (int i = 0; i < cells; i++)
+            _charAt[i] = (float)(rng.NextDouble() * seconds);
         Seconds = seconds;
     }
 
@@ -127,7 +155,8 @@ sealed class Fade : ITransition
     public bool Compose(CellFrame from, CellFrame to, double elapsed, CellFrame output)
     {
         int step = (int)(elapsed / Seconds * Steps);
-        if (step >= Steps) step = Steps;
+        if (step >= Steps)
+            step = Steps;
         for (int i = 0; i < _charAt.Length; i++)
         {
             if (step <= 0 || step >= Steps)
@@ -140,8 +169,16 @@ sealed class Fade : ITransition
             }
             float t = step / (float)Steps;
             output.Chars[i] = elapsed >= _charAt[i] ? to.Chars[i] : from.Chars[i];
-            output.Fg[i] = Wall.Mix(Resolve(from.Fg[i], DefaultForeground), Resolve(to.Fg[i], DefaultForeground), t);
-            output.Bg[i] = Wall.Mix(Resolve(from.Bg[i], DefaultBackground), Resolve(to.Bg[i], DefaultBackground), t);
+            output.Fg[i] = Wall.Mix(
+                Resolve(from.Fg[i], DefaultForeground),
+                Resolve(to.Fg[i], DefaultForeground),
+                t
+            );
+            output.Bg[i] = Wall.Mix(
+                Resolve(from.Bg[i], DefaultBackground),
+                Resolve(to.Bg[i], DefaultBackground),
+                t
+            );
         }
         return step >= Steps;
     }
@@ -151,20 +188,29 @@ sealed class Fade : ITransition
 
 sealed class Stage
 {
-    const double WallFps = 15, IntoWall = 0.4, OutOfWall = 0.75, BetweenWalls = 0.6;
-    const int DefaultPaper = 0xE4E2DC, DefaultInk = 0x3A3A3A, DarkLow = 0x101010, DarkHigh = 0x707070;
+    const double WallFps = 15,
+        IntoWall = 0.4,
+        OutOfWall = 0.75,
+        BetweenWalls = 0.6;
+    const int DefaultPaper = 0xE4E2DC,
+        DefaultInk = 0x3A3A3A,
+        DarkLow = 0x101010,
+        DarkHigh = 0x707070;
     const int MinContrast = 60;
 
     readonly TerminalRenderer _screen;
     readonly Random _rng = new();
-    readonly Wall _wall, _darkWall;
+    readonly Wall _wall,
+        _darkWall;
     readonly HashSet<int> _scene;
     readonly CellFrame?[] _content = new CellFrame?[4];
     readonly bool[] _fresh = new bool[4];
     readonly Stopwatch _clock = Stopwatch.StartNew();
-    Layer _shown = Layer.Wall, _from;
+    Layer _shown = Layer.Wall,
+        _from;
     ITransition? _dissolve;
-    double _dissolveStart, _nextTick;
+    double _dissolveStart,
+        _nextTick;
     bool _dirty;
     ViewRequest? _view;
     CellFrame _composed = new(0, 0);
@@ -185,7 +231,8 @@ sealed class Stage
     {
         _content[(int)layer] = cells;
         _fresh[(int)layer] = true;
-        if (layer == _shown) _dirty = true;
+        if (layer == _shown)
+            _dirty = true;
     }
 
     /// <summary>True while <paramref name="layer"/> is on screen, alone or as one side of a dissolve or fade.</summary>
@@ -206,7 +253,8 @@ sealed class Stage
     {
         double now = _clock.Elapsed.TotalSeconds;
         for (int l = 0; l < _fresh.Length; l++)
-            if (l != (int)want) _fresh[l] = false;
+            if (l != (int)want)
+                _fresh[l] = false;
 
         if (view != _view)
         {
@@ -223,31 +271,40 @@ sealed class Stage
             var rest = Resting(want);
             if (IsWall(_shown))
             {
-                if (_shown != rest) Start(_shown, rest, BetweenWalls, now);
-                else if (want != Layer.Wall && Has(want)) Start(_shown, want, OutOfWall, now);
+                if (_shown != rest)
+                    Start(_shown, rest, BetweenWalls, now);
+                else if (want != Layer.Wall && Has(want))
+                    Start(_shown, want, OutOfWall, now);
             }
-            else if (_shown != want) Start(_shown, Resting(_shown), IntoWall, now);
+            else if (_shown != want)
+                Start(_shown, Resting(_shown), IntoWall, now);
         }
 
         if (_dissolve != null || IsWall(_shown))
         {
-            if (now < _nextTick) return (_nextTick - now) * 1000;
+            if (now < _nextTick)
+                return (_nextTick - now) * 1000;
             _nextTick += 1 / WallFps;
-            if (_nextTick < now) _nextTick = now + 1 / WallFps;
+            if (_nextTick < now)
+                _nextTick = now + 1 / WallFps;
             if (_dissolve == null)
             {
-                if (!Paused) WallOf(_shown).Step();
+                if (!Paused)
+                    WallOf(_shown).Step();
                 Draw(WallOf(_shown).Cells);
                 return (_nextTick - now) * 1000;
             }
-            if (IsWall(_from)) WallOf(_from).Step();
-            if (IsWall(_shown)) WallOf(_shown).Step();
+            if (IsWall(_from))
+                WallOf(_from).Step();
+            if (IsWall(_shown))
+                WallOf(_shown).Step();
             var from = Content(_from);
             var to = Content(_shown);
             if (from == null || to == null)
             {
                 _dissolve = null;
-                if (to != null) Draw(to);
+                if (to != null)
+                    Draw(to);
                 return double.PositiveInfinity;
             }
             if (_dissolve.Compose(from, to, now - _dissolveStart, _composed))
@@ -256,7 +313,9 @@ sealed class Stage
                 _dirty = false;
             }
             Draw(_composed);
-            return _dissolve == null && !IsWall(_shown) ? double.PositiveInfinity : (_nextTick - now) * 1000;
+            return _dissolve == null && !IsWall(_shown)
+                ? double.PositiveInfinity
+                : (_nextTick - now) * 1000;
         }
 
         if (_dirty && Content(_shown) is { } cells)
@@ -264,31 +323,40 @@ sealed class Stage
             _dirty = false;
             Draw(cells);
         }
-        else _screen.DrawBarIfChanged();
+        else
+            _screen.DrawBarIfChanged();
         return double.PositiveInfinity;
     }
 
     CellFrame? Content(Layer layer) =>
         IsWall(layer) ? WallOf(layer).Cells
-        : _content[(int)layer] is { } c && _view != null && c.Cols == _view.Cols && c.Rows == _view.Rows ? c : null;
+        : _content[(int)layer] is { } c
+        && _view != null
+        && c.Cols == _view.Cols
+        && c.Rows == _view.Rows
+            ? c
+        : null;
 
     static bool IsWall(Layer layer) => layer is Layer.Wall or Layer.DarkWall;
 
     Wall WallOf(Layer layer) => layer == Layer.DarkWall ? _darkWall : _wall;
 
-    static Layer Resting(Layer layer) => layer switch
-    {
-        Layer.Zen or Layer.DarkWall => Layer.DarkWall,
-        _ => Layer.Wall,
-    };
+    static Layer Resting(Layer layer) =>
+        layer switch
+        {
+            Layer.Zen or Layer.DarkWall => Layer.DarkWall,
+            _ => Layer.Wall,
+        };
 
     void Start(Layer from, Layer to, double seconds, double now)
     {
-        if (IsWall(to)) ResetWall(to);
+        if (IsWall(to))
+            ResetWall(to);
         (_from, _shown) = (from, to);
-        _dissolve = IsWall(from) && IsWall(to)
-            ? new Fade(_composed.Chars.Length, seconds, _rng)
-            : new Dissolve(_composed.Chars.Length, seconds, _rng);
+        _dissolve =
+            IsWall(from) && IsWall(to)
+                ? new Fade(_composed.Chars.Length, seconds, _rng)
+                : new Dissolve(_composed.Chars.Length, seconds, _rng);
         _dissolveStart = now;
         _nextTick = now;
     }
@@ -299,10 +367,18 @@ sealed class Stage
     {
         if (layer == Layer.DarkWall)
         {
-            _darkWall.Reset(_view!.Cols, _view.Rows, TerminalRenderer.PlainBackground, DarkLow, DarkHigh);
+            _darkWall.Reset(
+                _view!.Cols,
+                _view.Rows,
+                TerminalRenderer.PlainBackground,
+                DarkLow,
+                DarkHigh
+            );
             return;
         }
-        var (paper, ink) = _content[(int)Layer.Video] is { } scene ? Palette(scene) : (DefaultPaper, DefaultInk);
+        var (paper, ink) = _content[(int)Layer.Video] is { } scene
+            ? Palette(scene)
+            : (DefaultPaper, DefaultInk);
         _wall.Reset(_view!.Cols, _view.Rows, paper, paper, ink);
     }
 
@@ -312,23 +388,32 @@ sealed class Stage
         for (int i = 0; i < scene.Chars.Length; i++)
             if (scene.Bg[i] >= 0 && _scene.Contains(scene.Chars[i]))
                 counts[scene.Bg[i]] = counts.GetValueOrDefault(scene.Bg[i]) + 1;
-        if (counts.Count == 0) return (DefaultPaper, DefaultInk);
+        if (counts.Count == 0)
+            return (DefaultPaper, DefaultInk);
         int paper = counts.MaxBy(kv => kv.Value).Key;
         float paperL = Luma(paper);
         var contrast = new List<(float D, int Fg)>();
         for (int i = 0; i < scene.Chars.Length; i++)
-            if (scene.Chars[i] != ' ' && scene.Bg[i] == paper && scene.Fg[i] >= 0 && _scene.Contains(scene.Chars[i]))
+            if (
+                scene.Chars[i] != ' '
+                && scene.Bg[i] == paper
+                && scene.Fg[i] >= 0
+                && _scene.Contains(scene.Chars[i])
+            )
                 contrast.Add((Math.Abs(Luma(scene.Fg[i]) - paperL), scene.Fg[i]));
         int ink;
-        if (contrast.Count == 0) ink = paperL > 128 ? DefaultInk : DefaultPaper;
+        if (contrast.Count == 0)
+            ink = paperL > 128 ? DefaultInk : DefaultPaper;
         else
         {
             contrast.Sort((a, b) => a.D.CompareTo(b.D));
             ink = contrast[(int)(contrast.Count * 0.8)].Fg;
         }
-        if (Math.Abs(Luma(ink) - paperL) < MinContrast) ink = paperL > 128 ? DefaultInk : DefaultPaper;
+        if (Math.Abs(Luma(ink) - paperL) < MinContrast)
+            ink = paperL > 128 ? DefaultInk : DefaultPaper;
         return (paper, ink);
     }
 
-    static float Luma(int c) => 0.299f * ((c >> 16) & 255) + 0.587f * ((c >> 8) & 255) + 0.114f * (c & 255);
+    static float Luma(int c) =>
+        0.299f * ((c >> 16) & 255) + 0.587f * ((c >> 8) & 255) + 0.114f * (c & 255);
 }

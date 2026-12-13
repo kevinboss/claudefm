@@ -31,14 +31,20 @@ sealed class AnalysisRate(double fps)
     public void Add(double ms, double lead, double now)
     {
         _smoothed = _smoothed == 0 ? ms : _smoothed + Smoothing * (ms - _smoothed);
-        if (double.IsNaN(_changed)) _changed = now + WarmupSeconds - HoldSeconds;
-        if (now - _changed < HoldSeconds) return;
+        if (double.IsNaN(_changed))
+            _changed = now + WarmupSeconds - HoldSeconds;
+        if (now - _changed < HoldSeconds)
+            return;
         double slower = (lead < LowLead ? SlowerBehindAt : SlowerAt) * Interval(_level);
-        double faster = _level > 0 ? (lead > HighLead ? FasterAheadAt : FasterAt) * Interval(_level - 1) : 0;
+        double faster =
+            _level > 0 ? (lead > HighLead ? FasterAheadAt : FasterAt) * Interval(_level - 1) : 0;
         int level = _level;
-        if (level + 1 < Shares.Length && _smoothed > slower) level++;
-        else if (_smoothed < faster) level--;
-        if (level == _level) return;
+        if (level + 1 < Shares.Length && _smoothed > slower)
+            level++;
+        else if (_smoothed < faster)
+            level--;
+        if (level == _level)
+            return;
         (_level, _changed) = (level, now);
         Stats.Event("rate", Fps, _smoothed);
     }

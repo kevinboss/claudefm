@@ -7,8 +7,9 @@ if (args is ["-v" or "--version"])
     return 0;
 }
 
-var app = new CommandApp<PlayCommand>()
-    .WithDescription("Plays the Claude FM live stream in the terminal, the video drawn as ASCII art.\nKeys: q quit, + and - volume, m mute, t keep on top, b border, z zen, d debug overlay.");
+var app = new CommandApp<PlayCommand>().WithDescription(
+    "Plays the Claude FM live stream in the terminal, the video drawn as ASCII art.\nKeys: q quit, + and - volume, m mute, t keep on top, b border, z zen, d debug overlay."
+);
 app.Configure(config =>
 {
     config.SetApplicationName("claudefm");

@@ -2,20 +2,25 @@ namespace ClaudeFm.Tests;
 
 public class SceneFillTests
 {
-    const int W = 64, H = AsciiAnalyzer.SamplesY;
+    const int W = 64,
+        H = AsciiAnalyzer.SamplesY;
     const double CellPx = 8;
 
-    static (byte[] Rgb, bool[] Hidden, byte[] Fill) Picture(Func<int, byte> colour, int from, int to)
+    static (byte[] Rgb, bool[] Hidden, byte[] Fill) Picture(
+        Func<int, byte> colour,
+        int from,
+        int to
+    )
     {
         var rgb = new byte[W * H * 3];
         var hidden = new bool[W * H];
         for (int y = 0; y < H; y++)
-            for (int x = 0; x < W; x++)
-            {
-                int i = y * W + x;
-                rgb[i * 3] = rgb[i * 3 + 1] = rgb[i * 3 + 2] = colour(x);
-                hidden[i] = x >= from && x < to;
-            }
+        for (int x = 0; x < W; x++)
+        {
+            int i = y * W + x;
+            rgb[i * 3] = rgb[i * 3 + 1] = rgb[i * 3 + 2] = colour(x);
+            hidden[i] = x >= from && x < to;
+        }
         return (rgb, hidden, new byte[rgb.Length]);
     }
 
@@ -28,8 +33,8 @@ public class SceneFillTests
         var (rgb, hidden, fill) = Picture(x => pattern[x % 4], 24, 40);
         new SceneFill().Fill(rgb, hidden, fill, W, H, Offsets(0), 0, CellPx, 0);
         for (int y = 0; y < H; y++)
-            for (int x = 24; x < 40; x++)
-                Assert.Equal(pattern[x % 4], fill[(y * W + x) * 3]);
+        for (int x = 24; x < 40; x++)
+            Assert.Equal(pattern[x % 4], fill[(y * W + x) * 3]);
     }
 
     [Theory]
@@ -59,11 +64,12 @@ public class SceneFillTests
     [Fact]
     public void HoldKeepsFilledCellsAndMovesThemWithTheScenery()
     {
-        const int cols = 4, fw = cols * AsciiAnalyzer.SamplesX;
+        const int cols = 4,
+            fw = cols * AsciiAnalyzer.SamplesX;
         var hidden = new bool[fw * AsciiAnalyzer.SamplesY];
         for (int y = 0; y < AsciiAnalyzer.SamplesY; y++)
-            for (int x = AsciiAnalyzer.SamplesX; x < fw; x++)
-                hidden[y * fw + x] = true;
+        for (int x = AsciiAnalyzer.SamplesX; x < fw; x++)
+            hidden[y * fw + x] = true;
         var hold = new FillHold();
         var first = new CellFrame(cols, 1);
         int[] firstChars = [1, 2, 3, 4];
@@ -80,7 +86,8 @@ public class SceneFillTests
     [Fact]
     public void HoldReadsCellsFreshAfterHalfASecond()
     {
-        const int cols = 2, fw = cols * AsciiAnalyzer.SamplesX;
+        const int cols = 2,
+            fw = cols * AsciiAnalyzer.SamplesX;
         var hidden = new bool[fw * AsciiAnalyzer.SamplesY];
         Array.Fill(hidden, true);
         var hold = new FillHold();

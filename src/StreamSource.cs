@@ -19,9 +19,16 @@ public static partial class StreamSource
     /// variants is played as it is. Any other input, such as a local media file or a plain http URL, is passed
     /// through unchanged with its file name as the title.
     /// </summary>
-    public static async Task<MediaUrls> ResolveAsync(string input, int targetHeight, CancellationToken ct)
+    public static async Task<MediaUrls> ResolveAsync(
+        string input,
+        int targetHeight,
+        CancellationToken ct
+    )
     {
-        if (File.Exists(input) || !(IsYouTubeId(input) || input.Contains("youtube.com") || input.Contains("youtu.be")))
+        if (
+            File.Exists(input)
+            || !(IsYouTubeId(input) || input.Contains("youtube.com") || input.Contains("youtu.be"))
+        )
         {
             var name = Path.GetFileName(input.Split('?')[0]);
             if (!input.Split('?')[0].EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase))
@@ -35,15 +42,23 @@ public static partial class StreamSource
         return await FromMasterAsync(master, video.Title, targetHeight, ct);
     }
 
-    static async Task<MediaUrls> FromMasterAsync(string master, string title, int targetHeight, CancellationToken ct)
+    static async Task<MediaUrls> FromMasterAsync(
+        string master,
+        string title,
+        int targetHeight,
+        CancellationToken ct
+    )
     {
         var isFile = File.Exists(master);
-        var text = isFile ? await File.ReadAllTextAsync(master, ct) : await Http.GetStringAsync(master, ct);
+        var text = isFile
+            ? await File.ReadAllTextAsync(master, ct)
+            : await Http.GetStringAsync(master, ct);
         var baseUri = isFile ? new Uri(Path.GetFullPath(master)) : new Uri(master);
         var (videoUrl, audioUrl) = PickVariant(text, baseUri, targetHeight);
         return new MediaUrls(Local(videoUrl) ?? master, Local(audioUrl), title);
 
-        static string? Local(string? u) => u != null && u.StartsWith("file://") ? new Uri(u).LocalPath : u;
+        static string? Local(string? u) =>
+            u != null && u.StartsWith("file://") ? new Uri(u).LocalPath : u;
     }
 
     static bool IsYouTubeId(string s) => YouTubeIdRegex().IsMatch(s);
@@ -52,9 +67,16 @@ public static partial class StreamSource
     /// Picks the smallest video variant at least <paramref name="targetHeight"/> high (or the largest
     /// below it) and the audio rendition it refers to, if audio is delivered separately.
     /// </summary>
-    public static (string? Video, string? Audio) PickVariant(string master, Uri baseUri, int targetHeight)
+    public static (string? Video, string? Audio) PickVariant(
+        string master,
+        Uri baseUri,
+        int targetHeight
+    )
     {
-        var lines = master.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        var lines = master.Split(
+            '\n',
+            StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries
+        );
         var audioByGroup = new Dictionary<string, string>();
         var variants = new List<(int Height, long Bandwidth, string? AudioGroup, string Uri)>();
 
@@ -64,30 +86,56 @@ public static partial class StreamSource
             if (line.StartsWith("#EXT-X-MEDIA:"))
             {
                 var attrs = ParseAttributes(line["#EXT-X-MEDIA:".Length..]);
-                if (attrs.GetValueOrDefault("TYPE") == "AUDIO" && attrs.TryGetValue("URI", out var uri)
+                if (
+                    attrs.GetValueOrDefault("TYPE") == "AUDIO"
+                    && attrs.TryGetValue("URI", out var uri)
                     && attrs.TryGetValue("GROUP-ID", out var group)
-                    && (!audioByGroup.ContainsKey(group) || attrs.GetValueOrDefault("DEFAULT") == "YES"))
+                    && (
+                        !audioByGroup.ContainsKey(group)
+                        || attrs.GetValueOrDefault("DEFAULT") == "YES"
+                    )
+                )
                     audioByGroup[group] = Absolute(baseUri, uri);
             }
-            else if (line.StartsWith("#EXT-X-STREAM-INF:") && i + 1 < lines.Length && !lines[i + 1].StartsWith('#'))
+            else if (
+                line.StartsWith("#EXT-X-STREAM-INF:")
+                && i + 1 < lines.Length
+                && !lines[i + 1].StartsWith('#')
+            )
             {
                 var attrs = ParseAttributes(line["#EXT-X-STREAM-INF:".Length..]);
                 int height = 0;
                 if (attrs.TryGetValue("RESOLUTION", out var res) && res.Split('x') is [_, var h])
                     int.TryParse(h, NumberStyles.Integer, CultureInfo.InvariantCulture, out height);
-                long.TryParse(attrs.GetValueOrDefault("BANDWIDTH"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var bw);
-                variants.Add((height, bw, attrs.GetValueOrDefault("AUDIO"), Absolute(baseUri, lines[i + 1])));
+                long.TryParse(
+                    attrs.GetValueOrDefault("BANDWIDTH"),
+                    NumberStyles.Integer,
+                    CultureInfo.InvariantCulture,
+                    out var bw
+                );
+                variants.Add(
+                    (height, bw, attrs.GetValueOrDefault("AUDIO"), Absolute(baseUri, lines[i + 1]))
+                );
             }
         }
 
-        if (variants.Count == 0) return (null, null);
+        if (variants.Count == 0)
+            return (null, null);
 
-        var chosen = variants.Where(v => v.Height >= targetHeight).OrderBy(v => v.Height).ThenBy(v => v.Bandwidth).FirstOrDefault();
+        var chosen = variants
+            .Where(v => v.Height >= targetHeight)
+            .OrderBy(v => v.Height)
+            .ThenBy(v => v.Bandwidth)
+            .FirstOrDefault();
         if (chosen.Uri is null)
-            chosen = variants.OrderByDescending(v => v.Height).ThenByDescending(v => v.Bandwidth).First();
+            chosen = variants
+                .OrderByDescending(v => v.Height)
+                .ThenByDescending(v => v.Bandwidth)
+                .First();
 
         string? audio = null;
-        if (chosen.AudioGroup is { } g && audioByGroup.TryGetValue(g, out var a)) audio = a;
+        if (chosen.AudioGroup is { } g && audioByGroup.TryGetValue(g, out var a))
+            audio = a;
         return (chosen.Uri, audio);
     }
 

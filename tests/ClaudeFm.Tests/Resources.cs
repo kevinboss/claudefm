@@ -12,13 +12,21 @@ static class Resources
     }
 
     public static float Mad(float a, float w, float acc) =>
-        System.Runtime.Intrinsics.X86.Fma.IsSupported ? MathF.FusedMultiplyAdd(a, w, acc) : acc + a * w;
+        System.Runtime.Intrinsics.X86.Fma.IsSupported
+            ? MathF.FusedMultiplyAdd(a, w, acc)
+            : acc + a * w;
 
     public static void WithAcceleration(bool on, Action body)
     {
         bool before = Pixels.Accelerated;
         Pixels.Accelerated = on && System.Runtime.Intrinsics.X86.Avx2.IsSupported;
-        try { body(); }
-        finally { Pixels.Accelerated = before; }
+        try
+        {
+            body();
+        }
+        finally
+        {
+            Pixels.Accelerated = before;
+        }
     }
 }

@@ -22,8 +22,16 @@ public sealed class VideoFrame(ViewRequest view, double pts, CellFrame cells)
     internal byte[]? Samples { get; init; }
     internal bool[]? Drawn { get; init; }
     internal (int X, int Y, int W, int H) Crop { get; init; }
-    internal (double CropX, double CropY, double ScaleX, double ScaleY, double OffsetX, double OffsetY) Map { get; init; }
+    internal (
+        double CropX,
+        double CropY,
+        double ScaleX,
+        double ScaleY,
+        double OffsetX,
+        double OffsetY
+    ) Map { get; init; }
     internal double[]? RowOffsets { get; init; }
+
     /// <summary>
     /// With <see cref="VideoTarget.Measure"/>, the scene samples of the cells in <see cref="SourceBox"/>, stored row by
     /// row with 4 x 8 RGB samples per cell. <see cref="SourceBox"/> covers the drawn crab and 4 cells around it.
@@ -35,13 +43,21 @@ public sealed class VideoFrame(ViewRequest view, double pts, CellFrame cells)
 [SuppressMessage(
     "Naming",
     "CA1711:Identifiers should not have incorrect suffix",
-    Justification = "A bounded producer/consumer queue, named like FFmpeg's own FrameQueue. Nothing outside this repository references it.")]
+    Justification = "A bounded producer/consumer queue, named like FFmpeg's own FrameQueue. Nothing outside this repository references it."
+)]
 public sealed class FrameQueue(int capacity, Action? onFirst = null)
 {
     readonly Queue<VideoFrame> _items = new();
     readonly object _lock = new();
 
-    public int Count { get { lock (_lock) return _items.Count; } }
+    public int Count
+    {
+        get
+        {
+            lock (_lock)
+                return _items.Count;
+        }
+    }
 
     /// <summary>
     /// Adds a frame. When the queue is full it waits, and drops the frame if <paramref name="ct"/> is cancelled first.
@@ -55,19 +71,26 @@ public sealed class FrameQueue(int capacity, Action? onFirst = null)
         {
             while (_items.Count >= capacity)
             {
-                if (dropOldest) { _items.Dequeue(); continue; }
-                if (ct.IsCancellationRequested) return;
+                if (dropOldest)
+                {
+                    _items.Dequeue();
+                    continue;
+                }
+                if (ct.IsCancellationRequested)
+                    return;
                 Monitor.Wait(_lock, 50);
             }
             _items.Enqueue(frame);
-            if (_items.Count == 1) onFirst?.Invoke();
+            if (_items.Count == 1)
+                onFirst?.Invoke();
         }
     }
 
     /// <summary>Returns the oldest frame without removing it. False when the queue is empty.</summary>
     public bool TryPeek(out VideoFrame? frame)
     {
-        lock (_lock) return _items.TryPeek(out frame);
+        lock (_lock)
+            return _items.TryPeek(out frame);
     }
 
     /// <summary>Removes and returns the oldest frame. False when the queue is empty.</summary>
@@ -76,7 +99,8 @@ public sealed class FrameQueue(int capacity, Action? onFirst = null)
         lock (_lock)
         {
             var ok = _items.TryDequeue(out frame);
-            if (ok) Monitor.PulseAll(_lock);
+            if (ok)
+                Monitor.PulseAll(_lock);
             return ok;
         }
     }

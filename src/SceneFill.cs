@@ -48,10 +48,22 @@ sealed class SceneFill
     /// <param name="cellPx">Width of a cell in frame pixels: the offsets wrap at this.</param>
     /// <param name="background">Colour for runs with no visible strip beside them.</param>
     /// <param name="stale">When given, set for every sample filled with <paramref name="background"/> and cleared for all others.</param>
-    public void Fill(byte[] rgb, bool[] hidden, byte[] fill, int w, int h, double[] rowOffsets, int oy, double cellPx,
-        int background, bool[]? stale = null)
+    public void Fill(
+        byte[] rgb,
+        bool[] hidden,
+        byte[] fill,
+        int w,
+        int h,
+        double[] rowOffsets,
+        int oy,
+        double cellPx,
+        int background,
+        bool[]? stale = null
+    )
     {
-        byte br = (byte)(background >> 16), bg = (byte)(background >> 8), bb = (byte)background;
+        byte br = (byte)(background >> 16),
+            bg = (byte)(background >> 8),
+            bb = (byte)background;
         if (h != _h)
         {
             _h = h;
@@ -60,50 +72,97 @@ sealed class SceneFill
             Shifts = new int[h / AsciiAnalyzer.SamplesY];
             Array.Fill(_rowOffset, double.NaN);
         }
-        if (stale != null) Array.Clear(stale);
+        if (stale != null)
+            Array.Clear(stale);
         Par.For(h, y =>
         {
             double offset = Offset(rowOffsets, y - oy);
             double step = double.IsNaN(_rowOffset[y]) ? 0 : offset - _rowOffset[y];
             _rowOffset[y] = offset;
             bool jumped = Math.Abs(step) > cellPx / 2;
-            if (jumped) step -= Math.Sign(step) * cellPx;
+            if (jumped)
+                step -= Math.Sign(step) * cellPx;
             _speed[y] += Smoothing * (step - _speed[y]);
             if (y % AsciiAnalyzer.SamplesY == 0 && y / AsciiAnalyzer.SamplesY < Shifts.Length)
-                Shifts[y / AsciiAnalyzer.SamplesY] = !jumped ? 0 : offset < cellPx / 2 ? 1 : -1;
+                Shifts[y / AsciiAnalyzer.SamplesY] =
+                    !jumped ? 0
+                    : offset < cellPx / 2 ? 1
+                    : -1;
             FillRow(rgb, hidden, fill, y * w, w, _speed[y], br, bg, bb, stale);
         });
     }
 
-    static void FillRow(byte[] rgb, bool[] hidden, byte[] fill, int row, int w, double speed, byte br, byte bg, byte bb, bool[]? stale)
+    static void FillRow(
+        byte[] rgb,
+        bool[] hidden,
+        byte[] fill,
+        int row,
+        int w,
+        double speed,
+        byte br,
+        byte bg,
+        byte bb,
+        bool[]? stale
+    )
     {
         int x = 0;
         while (x < w)
         {
-            if (!hidden[row + x]) { x++; continue; }
+            if (!hidden[row + x])
+            {
+                x++;
+                continue;
+            }
             int a = x;
-            while (x < w && hidden[row + x]) x++;
-            int side = speed > Moving ? -1 : speed < -Moving ? 1 : w - x >= a ? 1 : -1;
-            if (Repeat(rgb, hidden, fill, row, w, a, x, side) || Repeat(rgb, hidden, fill, row, w, a, x, -side)) continue;
+            while (x < w && hidden[row + x])
+                x++;
+            int side =
+                speed > Moving ? -1
+                : speed < -Moving ? 1
+                : w - x >= a ? 1
+                : -1;
+            if (
+                Repeat(rgb, hidden, fill, row, w, a, x, side)
+                || Repeat(rgb, hidden, fill, row, w, a, x, -side)
+            )
+                continue;
             for (int i = a; i < x; i++)
             {
                 int p = (row + i) * 3;
-                fill[p] = br; fill[p + 1] = bg; fill[p + 2] = bb;
-                if (stale != null) stale[row + i] = true;
+                fill[p] = br;
+                fill[p + 1] = bg;
+                fill[p + 2] = bb;
+                if (stale != null)
+                    stale[row + i] = true;
             }
         }
     }
 
-    static bool Repeat(byte[] rgb, bool[] hidden, byte[] fill, int row, int w, int a, int b, int side)
+    static bool Repeat(
+        byte[] rgb,
+        bool[] hidden,
+        byte[] fill,
+        int row,
+        int w,
+        int a,
+        int b,
+        int side
+    )
     {
-        var (start, len) = side > 0 ? Strip(hidden, row, w, b, 1) : Strip(hidden, row, w, a - 1, -1);
-        if (len < MinSegment) return false;
-        int period = Period(rgb, row, start, len), end = start + len;
+        var (start, len) =
+            side > 0 ? Strip(hidden, row, w, b, 1) : Strip(hidden, row, w, a - 1, -1);
+        if (len < MinSegment)
+            return false;
+        int period = Period(rgb, row, start, len),
+            end = start + len;
         for (int i = a; i < b; i++)
         {
             int s = side > 0 ? start + Mod(i - start, period) : end - 1 - Mod(end - 1 - i, period);
-            int p = (row + i) * 3, q = (row + s) * 3;
-            fill[p] = rgb[q]; fill[p + 1] = rgb[q + 1]; fill[p + 2] = rgb[q + 2];
+            int p = (row + i) * 3,
+                q = (row + s) * 3;
+            fill[p] = rgb[q];
+            fill[p + 1] = rgb[q + 1];
+            fill[p + 2] = rgb[q + 2];
         }
         return true;
     }
@@ -115,15 +174,18 @@ sealed class SceneFill
     /// </summary>
     static (int Start, int Len) Strip(bool[] hidden, int row, int w, int from, int dir)
     {
-        for (int x = from; x >= 0 && x < w;)
+        for (int x = from; x >= 0 && x < w; )
         {
-            while (x >= 0 && x < w && hidden[row + x]) x += dir;
+            while (x >= 0 && x < w && hidden[row + x])
+                x += dir;
             int run = 0;
-            while (x + run * dir >= 0 && x + run * dir < w && !hidden[row + x + run * dir]) run++;
+            while (x + run * dir >= 0 && x + run * dir < w && !hidden[row + x + run * dir])
+                run++;
             if (run >= MinSegment)
             {
                 int skip = Math.Min(Beyond, run - MinSegment);
-                int near = x + skip * dir, len = Math.Min(run - skip, Segment);
+                int near = x + skip * dir,
+                    len = Math.Min(run - skip, Segment);
                 return dir > 0 ? (near, len) : (near - len + 1, len);
             }
             x += run * dir;
@@ -145,16 +207,25 @@ sealed class SceneFill
             int n = len - period;
             for (int j = 0; j < n; j++)
             {
-                int p = (row + start + j) * 3, q = p + period * 3;
-                err += Math.Abs(rgb[p] - rgb[q]) + Math.Abs(rgb[p + 1] - rgb[q + 1]) + Math.Abs(rgb[p + 2] - rgb[q + 2]);
+                int p = (row + start + j) * 3,
+                    q = p + period * 3;
+                err +=
+                    Math.Abs(rgb[p] - rgb[q])
+                    + Math.Abs(rgb[p + 1] - rgb[q + 1])
+                    + Math.Abs(rgb[p + 2] - rgb[q + 2]);
             }
             err /= n * 3;
-            if (err < bestErr - Closer) { bestErr = err; best = period; }
+            if (err < bestErr - Closer)
+            {
+                bestErr = err;
+                best = period;
+            }
         }
         return bestErr <= Repeating ? best : len;
     }
 
     static int Mod(int v, int m) => (v % m + m) % m;
 
-    static double Offset(double[] rowOffsets, int py) => py >= 0 && py < rowOffsets.Length ? rowOffsets[py] : 0;
+    static double Offset(double[] rowOffsets, int py) =>
+        py >= 0 && py < rowOffsets.Length ? rowOffsets[py] : 0;
 }

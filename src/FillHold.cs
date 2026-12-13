@@ -25,37 +25,49 @@ sealed class FillHold
     /// </summary>
     public void Apply(CellFrame cells, bool[]? hidden, int fw, int[] shifts, double time)
     {
-        int cols = cells.Cols, rows = cells.Rows, n = cols * rows;
+        int cols = cells.Cols,
+            rows = cells.Rows,
+            n = cols * rows;
         var inFill = new bool[n];
         var read = new double[n];
         Array.Fill(read, time);
         if (hidden != null)
             for (int r = 0; r < rows; r++)
-                for (int c = 0; c < cols; c++)
-                {
-                    bool any = false;
-                    for (int sy = 0; sy < AsciiAnalyzer.SamplesY && !any; sy++)
-                        for (int sx = 0; sx < AsciiAnalyzer.SamplesX && !any; sx++)
-                            any = hidden[(r * AsciiAnalyzer.SamplesY + sy) * fw + c * AsciiAnalyzer.SamplesX + sx];
-                    inFill[r * cols + c] = any;
-                }
+            for (int c = 0; c < cols; c++)
+            {
+                bool any = false;
+                for (int sy = 0; sy < AsciiAnalyzer.SamplesY && !any; sy++)
+                for (int sx = 0; sx < AsciiAnalyzer.SamplesX && !any; sx++)
+                    any = hidden[
+                        (r * AsciiAnalyzer.SamplesY + sy) * fw + c * AsciiAnalyzer.SamplesX + sx
+                    ];
+                inFill[r * cols + c] = any;
+            }
         if (_prev != null && _prev.Cols == cols && _prev.Rows == rows)
             for (int r = 0; r < rows; r++)
             {
                 int s = r < shifts.Length ? shifts[r] : 0;
                 for (int c = 0; c < cols; c++)
                 {
-                    int k = r * cols + c, from = c - s;
-                    if (!inFill[k] || from < 0 || from >= cols || !_held[r * cols + from]) continue;
+                    int k = r * cols + c,
+                        from = c - s;
+                    if (!inFill[k] || from < 0 || from >= cols || !_held[r * cols + from])
+                        continue;
                     int j = r * cols + from;
-                    if (!(time - _read[j] < MaxSeconds)) continue;
-                    cells.Chars[k] = _prev.Chars[j]; cells.Fg[k] = _prev.Fg[j]; cells.Bg[k] = _prev.Bg[j];
+                    if (!(time - _read[j] < MaxSeconds))
+                        continue;
+                    cells.Chars[k] = _prev.Chars[j];
+                    cells.Fg[k] = _prev.Fg[j];
+                    cells.Bg[k] = _prev.Bg[j];
                     read[k] = _read[j];
                 }
             }
         _prev ??= new CellFrame(cols, rows);
-        if (_prev.Cols != cols || _prev.Rows != rows) _prev = new CellFrame(cols, rows);
-        cells.Chars.CopyTo(_prev.Chars, 0); cells.Fg.CopyTo(_prev.Fg, 0); cells.Bg.CopyTo(_prev.Bg, 0);
+        if (_prev.Cols != cols || _prev.Rows != rows)
+            _prev = new CellFrame(cols, rows);
+        cells.Chars.CopyTo(_prev.Chars, 0);
+        cells.Fg.CopyTo(_prev.Fg, 0);
+        cells.Bg.CopyTo(_prev.Bg, 0);
         _held = inFill;
         _read = read;
     }

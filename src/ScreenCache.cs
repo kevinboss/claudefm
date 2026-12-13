@@ -9,11 +9,19 @@ namespace ClaudeFm;
 /// </summary>
 sealed class ScreenCache
 {
-    const int ColourTolerance = 24, SettleTolerance = 8, SettleFrames = 20;
+    const int ColourTolerance = 24,
+        SettleTolerance = 8,
+        SettleFrames = 20;
 
-    int _cols, _rows, _settleFrom, _slice;
-    int[] _char = [], _fg = [], _bg = [];
-    (int X0, int Y0, int X1, int Y1)? _crab, _lastCrab;
+    int _cols,
+        _rows,
+        _settleFrom,
+        _slice;
+    int[] _char = [],
+        _fg = [],
+        _bg = [];
+    (int X0, int Y0, int X1, int Y1)? _crab,
+        _lastCrab;
 
     public int Cols => _cols;
     public int Rows => _rows;
@@ -55,16 +63,22 @@ sealed class ScreenCache
     /// </summary>
     public bool Take(int row, int col, int ch, int fg, int bg)
     {
-        int idx = row * _cols + col, cells = _cols * _rows;
+        int idx = row * _cols + col,
+            cells = _cols * _rows;
         bool same;
         if (In(_crab, row, col) || In(_lastCrab, row, col))
             same = _char[idx] == ch && _bg[idx] == bg && (ch == ' ' || _fg[idx] == fg);
         else
         {
-            int tolerance = (idx - _settleFrom + cells) % cells < _slice ? SettleTolerance : ColourTolerance;
-            same = _char[idx] == ch && Near(_bg[idx], bg, tolerance) && (ch == ' ' || Near(_fg[idx], fg, tolerance));
+            int tolerance =
+                (idx - _settleFrom + cells) % cells < _slice ? SettleTolerance : ColourTolerance;
+            same =
+                _char[idx] == ch
+                && Near(_bg[idx], bg, tolerance)
+                && (ch == ' ' || Near(_fg[idx], fg, tolerance));
         }
-        if (same) return false;
+        if (same)
+            return false;
         (_char[idx], _fg[idx], _bg[idx]) = (ch, fg, bg);
         return true;
     }
@@ -73,6 +87,11 @@ sealed class ScreenCache
         box is var (x0, y0, x1, y1) && col >= x0 && col <= x1 && row >= y0 && row <= y1;
 
     static bool Near(int a, int b, int tolerance) =>
-        a == b || a >= 0 && b >= 0 &&
-        Math.Abs((a >> 16 & 255) - (b >> 16 & 255)) + Math.Abs((a >> 8 & 255) - (b >> 8 & 255)) + Math.Abs((a & 255) - (b & 255)) <= tolerance;
+        a == b
+        || a >= 0
+            && b >= 0
+            && Math.Abs((a >> 16 & 255) - (b >> 16 & 255))
+                + Math.Abs((a >> 8 & 255) - (b >> 8 & 255))
+                + Math.Abs((a & 255) - (b & 255))
+                <= tolerance;
 }

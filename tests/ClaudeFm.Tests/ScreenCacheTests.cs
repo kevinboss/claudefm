@@ -2,15 +2,18 @@ namespace ClaudeFm.Tests;
 
 public class ScreenCacheTests
 {
-    const int Cols = 40, Rows = 1;
-    const int Body = 0xD87C61, Outline = 0xCE7A5F;
+    const int Cols = 40,
+        Rows = 1;
+    const int Body = 0xD87C61,
+        Outline = 0xCE7A5F;
 
     static ScreenCache Shown(int colour)
     {
         var screen = new ScreenCache();
         screen.Resize(Cols, Rows);
         screen.Begin(null);
-        for (int col = 0; col < Cols; col++) screen.Take(0, col, ' ', 0, colour);
+        for (int col = 0; col < Cols; col++)
+            screen.Take(0, col, ' ', 0, colour);
         return screen;
     }
 

@@ -2,7 +2,8 @@ namespace ClaudeFm.Tests;
 
 public class SceneRecallTests
 {
-    const int W = 64, H = AsciiAnalyzer.SamplesY;
+    const int W = 64,
+        H = AsciiAnalyzer.SamplesY;
 
     static byte Scenery(int x) => (byte)(x * 37 % 256);
 
@@ -10,11 +11,11 @@ public class SceneRecallTests
     {
         var rgb = new byte[W * H * 3];
         for (int y = 0; y < H; y++)
-            for (int x = 0; x < W; x++)
-            {
-                int p = (y * W + x) * 3;
-                rgb[p] = rgb[p + 1] = rgb[p + 2] = colour(x);
-            }
+        for (int x = 0; x < W; x++)
+        {
+            int p = (y * W + x) * 3;
+            rgb[p] = rgb[p + 1] = rgb[p + 2] = colour(x);
+        }
         return rgb;
     }
 
@@ -22,8 +23,8 @@ public class SceneRecallTests
     {
         var hidden = new bool[W * H];
         for (int y = 0; y < H; y++)
-            for (int x = from; x < to; x++)
-                hidden[y * W + x] = true;
+        for (int x = from; x < to; x++)
+            hidden[y * W + x] = true;
         return hidden;
     }
 

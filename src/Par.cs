@@ -34,9 +34,15 @@ static class Par
         double serial = wall + extra;
         _smoothed = _smoothed == 0 ? serial : _smoothed + Smoothing * (serial - _smoothed);
         bool before = _parallel;
-        if (_parallel) { if (_smoothed < DownAt * intervalMs) _parallel = false; }
-        else if (_smoothed > UpAt * intervalMs) _parallel = true;
-        if (_parallel != before) Stats.ParSwitch(_parallel, _smoothed);
+        if (_parallel)
+        {
+            if (_smoothed < DownAt * intervalMs)
+                _parallel = false;
+        }
+        else if (_smoothed > UpAt * intervalMs)
+            _parallel = true;
+        if (_parallel != before)
+            Stats.ParSwitch(_parallel, _smoothed);
     }
 
     public static bool IsParallel => _parallel;
@@ -49,7 +55,12 @@ static class Par
     /// </summary>
     public static void For(int count, Action<int> body)
     {
-        if (!_parallel) { for (int i = 0; i < count; i++) body(i); return; }
+        if (!_parallel)
+        {
+            for (int i = 0; i < count; i++)
+                body(i);
+            return;
+        }
         long begin = Stopwatch.GetTimestamp();
         long busy = 0;
         Parallel.For(0, count, Options, i =>
@@ -78,5 +89,8 @@ static class Par
 
     public const int MaxRanges = 16;
 
-    static readonly ParallelOptions Options = new() { MaxDegreeOfParallelism = Math.Max(2, Math.Min(4, Environment.ProcessorCount - 1)) };
+    static readonly ParallelOptions Options = new()
+    {
+        MaxDegreeOfParallelism = Math.Max(2, Math.Min(4, Environment.ProcessorCount - 1)),
+    };
 }

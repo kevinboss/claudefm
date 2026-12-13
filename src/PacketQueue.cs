@@ -6,7 +6,8 @@ namespace ClaudeFm;
 [SuppressMessage(
     "Naming",
     "CA1711:Identifiers should not have incorrect suffix",
-    Justification = "A bounded producer/consumer queue, named like FFmpeg's own PacketQueue. Nothing outside this repository references it.")]
+    Justification = "A bounded producer/consumer queue, named like FFmpeg's own PacketQueue. Nothing outside this repository references it."
+)]
 public sealed unsafe class PacketQueue(double seconds, int maxPackets)
 {
     readonly Queue<(IntPtr Packet, double Time)> _items = new();
@@ -18,12 +19,17 @@ public sealed unsafe class PacketQueue(double seconds, int maxPackets)
     /// <summary>Seconds of stream time between the oldest and the newest queued packet.</summary>
     public double Span
     {
-        get { lock (_lock) return SpanLocked(); }
+        get
+        {
+            lock (_lock)
+                return SpanLocked();
+        }
     }
 
     double SpanLocked()
     {
-        if (_items.Count < 2) return 0;
+        if (_items.Count < 2)
+            return 0;
         double span = _newest - _items.Peek().Time;
         return double.IsNaN(span) ? 0 : span;
     }
@@ -37,7 +43,11 @@ public sealed unsafe class PacketQueue(double seconds, int maxPackets)
     {
         lock (_lock)
         {
-            while (!_closed && _items.Count > 0 && (SpanLocked() >= seconds || _items.Count >= maxPackets))
+            while (
+                !_closed
+                && _items.Count > 0
+                && (SpanLocked() >= seconds || _items.Count >= maxPackets)
+            )
                 Monitor.Wait(_lock);
             if (_closed)
             {
@@ -74,8 +84,10 @@ public sealed unsafe class PacketQueue(double seconds, int maxPackets)
         {
             while (_items.Count == 0 && _end == 0 && !_closed && !ct.IsCancellationRequested)
                 Monitor.Wait(_lock, 50);
-            if (_closed || ct.IsCancellationRequested) return ffmpeg.AVERROR_EXIT;
-            if (_items.Count == 0) return _end;
+            if (_closed || ct.IsCancellationRequested)
+                return ffmpeg.AVERROR_EXIT;
+            if (_items.Count == 0)
+                return _end;
             var item = (AVPacket*)_items.Dequeue().Packet;
             ffmpeg.av_packet_move_ref(packet, item);
             ffmpeg.av_packet_free(&item);

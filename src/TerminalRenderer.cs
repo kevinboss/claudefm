@@ -4,7 +4,14 @@ using System.Text;
 
 namespace ClaudeFm;
 
-public sealed record FrameSpec(int Cols, int Rows, int ImageCols, int ImageRows, int OffsetX, int OffsetY)
+public sealed record FrameSpec(
+    int Cols,
+    int Rows,
+    int ImageCols,
+    int ImageRows,
+    int OffsetX,
+    int OffsetY
+)
 {
     /// <summary>
     /// Layout for a picture of the given aspect ratio in <paramref name="cols"/> x <paramref name="rows"/>
@@ -12,7 +19,8 @@ public sealed record FrameSpec(int Cols, int Rows, int ImageCols, int ImageRows,
     /// </summary>
     public static FrameSpec Fit(int cols, int rows, double cellRatio, double aspect)
     {
-        int w = cols, h = (int)Math.Round(cols / aspect / cellRatio);
+        int w = cols,
+            h = (int)Math.Round(cols / aspect / cellRatio);
         if (h > rows)
         {
             h = rows;
@@ -32,9 +40,11 @@ public sealed class TerminalRenderer : IDisposable
     readonly MemoryStream _buf = new(1 << 20);
     readonly byte[] _utf8 = new byte[8];
 
-    int _cols, _rows;
+    int _cols,
+        _rows;
     readonly ScreenCache _screen = new();
-    int _curFg = -1, _curBg = -1;
+    int _curFg = -1,
+        _curBg = -1;
     bool _fullRedraw = true;
     CellFrame? _last;
     (int X0, int Y0, int X1, int Y1)? _lastCrab;
@@ -42,16 +52,21 @@ public sealed class TerminalRenderer : IDisposable
     public int Columns => _cols;
 
     const int BarRow = 1;
-    const int BarBg = 0x202020, BarText = 0xD8D8D8, BarKey = 0xFF9A3C;
+    const int BarBg = 0x202020,
+        BarText = 0xD8D8D8,
+        BarKey = 0xFF9A3C;
     (string Text, bool Key)[][] _bar = [];
     string _barKey = "";
-    int _barCol, _barWidth, _barRows;
+    int _barCol,
+        _barWidth,
+        _barRows;
     bool _barDirty;
 
     public TerminalRenderer()
     {
         _buf.Write(BeginUpdate);
-        if (OperatingSystem.IsWindows()) WindowsConsole.EnableVirtualTerminal();
+        if (OperatingSystem.IsWindows())
+            WindowsConsole.EnableVirtualTerminal();
         Console.OutputEncoding = Encoding.UTF8;
         Emit("\x1b[?1049h\x1b[?25l\x1b[?1004h\x1b[2J");
         Flush();
@@ -61,18 +76,27 @@ public sealed class TerminalRenderer : IDisposable
     /// <summary>Reads the terminal's size; a change redraws everything with the next frame.</summary>
     public void UpdateSize()
     {
-        int c, r;
+        int c,
+            r;
         if (OperatingSystem.IsWindows())
         {
-            if (!WindowsConsole.TryWindowSize(out c, out r)) (c, r) = (80, 24);
+            if (!WindowsConsole.TryWindowSize(out c, out r))
+                (c, r) = (80, 24);
         }
         else
         {
-            try { (c, r) = (Console.WindowWidth, Console.WindowHeight); }
-            catch { (c, r) = (80, 24); }
+            try
+            {
+                (c, r) = (Console.WindowWidth, Console.WindowHeight);
+            }
+            catch
+            {
+                (c, r) = (80, 24);
+            }
         }
         (c, r) = (Math.Max(c, 10), Math.Max(r, 3));
-        if (c == _cols && r == _rows) return;
+        if (c == _cols && r == _rows)
+            return;
         (_cols, _rows) = (c, r);
         Stats.Event("size", c, r);
         View = new ViewRequest(_cols, _rows, CellShape.HeightToWidth());
@@ -81,7 +105,6 @@ public sealed class TerminalRenderer : IDisposable
     }
 
     public ViewRequest View { get; private set; } = new(80, 24, 2.0);
-
 
     /// <summary>Draws the cells of <paramref name="f"/>, and the bar if it changed or the screen was redrawn.</summary>
     public void Draw(VideoFrame f)
@@ -95,10 +118,12 @@ public sealed class TerminalRenderer : IDisposable
             _screen.Clear();
         }
         bool full = _fullRedraw;
-        if (full || _barDirty) LayoutBar();
+        if (full || _barDirty)
+            LayoutBar();
         (_last, _lastCrab) = (f.Cells, f.CrabCells);
         DrawCells(f.Cells, f.CrabCells);
-        if (full || _barDirty) DrawBar();
+        if (full || _barDirty)
+            DrawBar();
         _fullRedraw = false;
         Flush();
         long total = Stopwatch.GetTimestamp() - start;
@@ -112,7 +137,8 @@ public sealed class TerminalRenderer : IDisposable
     /// <summary>Build time and write time in milliseconds, bytes written and cells sent by the last <see cref="Draw"/>.</summary>
     public (double BuildMs, double WriteMs, long Bytes, int Cells) LastDraw { get; private set; }
 
-    long _writeTicks, _bytes;
+    long _writeTicks,
+        _bytes;
     int _cellsSent;
 
     /// <summary>
@@ -122,11 +148,17 @@ public sealed class TerminalRenderer : IDisposable
     /// </summary>
     public void SetBar(params (string Text, bool Key)[][] lines)
     {
-        var key = string.Join("\n", lines.Select(l => string.Concat(l.Select(seg => (seg.Key ? "*" : "") + seg.Text + "\0"))));
-        if (key == _barKey) return;
+        var key = string.Join(
+            "\n",
+            lines.Select(l =>
+                string.Concat(l.Select(seg => (seg.Key ? "*" : "") + seg.Text + "\0"))
+            )
+        );
+        if (key == _barKey)
+            return;
         for (int r = BarRow; r < BarRow + _barRows && r < _rows; r++)
-            for (int c = _barCol; c < _barCol + _barWidth && c < _cols; c++)
-                _screen.Chars[r * _cols + c] = 0;
+        for (int c = _barCol; c < _barCol + _barWidth && c < _cols; c++)
+            _screen.Chars[r * _cols + c] = 0;
         _bar = lines;
         _barKey = key;
         _barDirty = true;
@@ -134,7 +166,10 @@ public sealed class TerminalRenderer : IDisposable
 
     void LayoutBar()
     {
-        _barWidth = Math.Min(_bar.Length == 0 ? 0 : _bar.Max(l => l.Sum(seg => seg.Text.Length)), _cols);
+        _barWidth = Math.Min(
+            _bar.Length == 0 ? 0 : _bar.Max(l => l.Sum(seg => seg.Text.Length)),
+            _cols
+        );
         _barRows = Math.Min(_bar.Length, Math.Max(_rows - BarRow, 0));
         int margin = Math.Max((int)Math.Round(BarRow * View.CellRatio), 1);
         _barCol = Math.Max(_cols - _barWidth - margin, 0);
@@ -144,13 +179,18 @@ public sealed class TerminalRenderer : IDisposable
     {
         LayoutBar();
         _barDirty = false;
-        if (_barWidth == 0) return;
+        if (_barWidth == 0)
+            return;
 
         for (int r = 0; r < _barRows; r++)
         {
             Emit($"\x1b[{BarRow + r + 1};{_barCol + 1}H");
             int length = Math.Min(_bar[r].Sum(seg => seg.Text.Length), _barWidth);
-            if (length < _barWidth) { SetColors(BarText, BarBg); Emit(new string(' ', _barWidth - length)); }
+            if (length < _barWidth)
+            {
+                SetColors(BarText, BarBg);
+                Emit(new string(' ', _barWidth - length));
+            }
             int left = length;
             foreach (var (text, key) in _bar[r])
             {
@@ -159,7 +199,8 @@ public sealed class TerminalRenderer : IDisposable
                 SetColors(key ? BarKey : BarText, BarBg);
                 Emit(key ? "\x1b[1m" : "");
                 Emit(t);
-                if (key) Emit("\x1b[22m");
+                if (key)
+                    Emit("\x1b[22m");
             }
         }
     }
@@ -169,7 +210,8 @@ public sealed class TerminalRenderer : IDisposable
 
     void DrawCells(CellFrame f, (int X0, int Y0, int X1, int Y1)? crab)
     {
-        int cursorRow = -1, cursorCol = -1;
+        int cursorRow = -1,
+            cursorCol = -1;
         _screen.Begin(crab);
         for (int row = 0; row < Math.Min(f.Rows, _rows); row++)
         {
@@ -177,8 +219,10 @@ public sealed class TerminalRenderer : IDisposable
             {
                 int i = row * f.Cols + col;
                 int ch = f.Chars[i];
-                int fg = f.Fg[i], bg = f.Bg[i];
-                if (UnderBar(row, col) || !_screen.Take(row, col, ch, fg, bg)) continue;
+                int fg = f.Fg[i],
+                    bg = f.Bg[i];
+                if (UnderBar(row, col) || !_screen.Take(row, col, ch, fg, bg))
+                    continue;
 
                 WriteCell(row, col, ch, fg, bg, cursorRow, cursorCol);
                 _cellsSent++;
@@ -194,7 +238,8 @@ public sealed class TerminalRenderer : IDisposable
     /// </summary>
     public void DrawBarIfChanged()
     {
-        if (!_barDirty) return;
+        if (!_barDirty)
+            return;
         if (_last != null && !_fullRedraw)
         {
             LayoutBar();
@@ -207,8 +252,10 @@ public sealed class TerminalRenderer : IDisposable
     /// <summary>Returns the first <paramref name="length"/> UTF-16 units of <paramref name="text"/>, one fewer where that would split a surrogate pair.</summary>
     public static string Cut(string text, int length)
     {
-        if (length <= 0) return "";
-        if (length >= text.Length) return text;
+        if (length <= 0)
+            return "";
+        if (length >= text.Length)
+            return text;
         return char.IsHighSurrogate(text[length - 1]) ? text[..(length - 1)] : text[..length];
     }
 
@@ -218,16 +265,34 @@ public sealed class TerminalRenderer : IDisposable
 
     void WriteCell(int row, int col, int ch, int fg, int bg, int cursorRow, int cursorCol)
     {
-        int curFg = _curFg, curBg = _curBg;
-        var direct = Move(cursorRow, cursorCol, row, col) + Sgr(ref curFg, ref curBg, ch, fg, bg) + Glyph(ch);
-        if (cursorRow == row && col - cursorCol is >= 1 and <= MaxGap && Rewritable(row, cursorCol, col))
+        int curFg = _curFg,
+            curBg = _curBg;
+        var direct =
+            Move(cursorRow, cursorCol, row, col)
+            + Sgr(ref curFg, ref curBg, ch, fg, bg)
+            + Glyph(ch);
+        if (
+            cursorRow == row
+            && col - cursorCol is >= 1 and <= MaxGap
+            && Rewritable(row, cursorCol, col)
+        )
         {
-            int rewriteFg = _curFg, rewriteBg = _curBg;
+            int rewriteFg = _curFg,
+                rewriteBg = _curBg;
             var sb = new StringBuilder();
             for (int c = cursorCol; c < col; c++)
             {
                 int i = row * _cols + c;
-                sb.Append(Sgr(ref rewriteFg, ref rewriteBg, _screen.Chars[i], _screen.Fg[i], _screen.Bg[i])).Append(Glyph(_screen.Chars[i]));
+                sb.Append(
+                        Sgr(
+                            ref rewriteFg,
+                            ref rewriteBg,
+                            _screen.Chars[i],
+                            _screen.Fg[i],
+                            _screen.Bg[i]
+                        )
+                    )
+                    .Append(Glyph(_screen.Chars[i]));
             }
             sb.Append(Sgr(ref rewriteFg, ref rewriteBg, ch, fg, bg)).Append(Glyph(ch));
             var rewrite = sb.ToString();
@@ -247,7 +312,13 @@ public sealed class TerminalRenderer : IDisposable
         for (int c = from; c < to; c++)
         {
             int i = row * _cols + c;
-            if (UnderBar(row, c) || _screen.Chars[i] == 0 || _screen.Bg[i] < 0 || _screen.Chars[i] != ' ' && _screen.Fg[i] < 0) return false;
+            if (
+                UnderBar(row, c)
+                || _screen.Chars[i] == 0
+                || _screen.Bg[i] < 0
+                || _screen.Chars[i] != ' ' && _screen.Fg[i] < 0
+            )
+                return false;
         }
         return true;
     }
@@ -256,61 +327,86 @@ public sealed class TerminalRenderer : IDisposable
     public const int PlainForeground = -2;
 
     static string Glyph(int codePoint) =>
-        codePoint < 0x80 ? ((char)codePoint).ToString() : Rune.IsValid(codePoint) ? char.ConvertFromUtf32(codePoint) : "\uFFFD";
+        codePoint < 0x80 ? ((char)codePoint).ToString()
+        : Rune.IsValid(codePoint) ? char.ConvertFromUtf32(codePoint)
+        : "\uFFFD";
 
     static string Sgr(ref int curFg, ref int curBg, int ch, int fg, int bg)
     {
-        bool setFg = ch != ' ' && fg != curFg, setBg = bg != curBg;
-        if (!setFg && !setBg) return "";
-        string? f = !setFg ? null : fg == PlainForeground ? "39" : $"38;2;{(fg >> 16) & 255};{(fg >> 8) & 255};{fg & 255}";
-        string? b = !setBg ? null : bg == PlainBackground ? "49" : $"48;2;{(bg >> 16) & 255};{(bg >> 8) & 255};{bg & 255}";
-        if (setFg) curFg = fg;
-        if (setBg) curBg = bg;
+        bool setFg = ch != ' ' && fg != curFg,
+            setBg = bg != curBg;
+        if (!setFg && !setBg)
+            return "";
+        string? f =
+            !setFg ? null
+            : fg == PlainForeground ? "39"
+            : $"38;2;{(fg >> 16) & 255};{(fg >> 8) & 255};{fg & 255}";
+        string? b =
+            !setBg ? null
+            : bg == PlainBackground ? "49"
+            : $"48;2;{(bg >> 16) & 255};{(bg >> 8) & 255};{bg & 255}";
+        if (setFg)
+            curFg = fg;
+        if (setBg)
+            curBg = bg;
         return f != null && b != null ? $"\x1b[{f};{b}m" : $"\x1b[{f ?? b}m";
     }
 
     string Move(int fromRow, int fromCol, int row, int col)
     {
         var best = Cup(row, col);
-        if (fromRow < 0 || row < fromRow) return best;
+        if (fromRow < 0 || row < fromRow)
+            return best;
         int down = row - fromRow;
         bool pending = fromCol >= _cols;
         void Consider(string candidate)
         {
-            if (candidate.Length < best.Length) best = candidate;
+            if (candidate.Length < best.Length)
+                best = candidate;
         }
         string toCol = col == 0 ? "" : Cuf(col);
         if (down == 0)
         {
-            if (col == fromCol) return "";
-            if (!pending) Consider(col > fromCol ? Cuf(col - fromCol) : Cub(fromCol - col));
+            if (col == fromCol)
+                return "";
+            if (!pending)
+                Consider(col > fromCol ? Cuf(col - fromCol) : Cub(fromCol - col));
             Consider("\r" + toCol);
             return best;
         }
         Consider(string.Concat(Enumerable.Repeat("\r\n", down)) + toCol);
         string vertical = Cud(down);
-        if (!pending && col == fromCol) Consider(vertical);
-        else if (!pending && col > fromCol) Consider(vertical + Cuf(col - fromCol));
-        else if (!pending) Consider(vertical + Cub(fromCol - col));
+        if (!pending && col == fromCol)
+            Consider(vertical);
+        else if (!pending && col > fromCol)
+            Consider(vertical + Cuf(col - fromCol));
+        else if (!pending)
+            Consider(vertical + Cub(fromCol - col));
         Consider(vertical + "\r" + toCol);
         return best;
     }
 
     static string Cup(int row, int col) =>
-        row == 0 ? (col == 0 ? "\x1b[H" : $"\x1b[;{col + 1}H") : col == 0 ? $"\x1b[{row + 1}H" : $"\x1b[{row + 1};{col + 1}H";
+        row == 0 ? (col == 0 ? "\x1b[H" : $"\x1b[;{col + 1}H")
+        : col == 0 ? $"\x1b[{row + 1}H"
+        : $"\x1b[{row + 1};{col + 1}H";
 
     static string Cuf(int n) => n == 1 ? "\x1b[C" : $"\x1b[{n}C";
+
     static string Cub(int n) => n == 1 ? "\x1b[D" : $"\x1b[{n}D";
+
     static string Cud(int n) => n == 1 ? "\x1b[B" : $"\x1b[{n}B";
 
     void Emit(string s)
     {
-        foreach (var rune in s.EnumerateRunes()) EmitChar(rune.Value);
+        foreach (var rune in s.EnumerateRunes())
+            EmitChar(rune.Value);
     }
 
     void EmitChar(int codePoint)
     {
-        if (codePoint < 0x80) _buf.WriteByte((byte)codePoint);
+        if (codePoint < 0x80)
+            _buf.WriteByte((byte)codePoint);
         else
         {
             int n = new Rune(codePoint).EncodeToUtf8(_utf8);
@@ -323,7 +419,8 @@ public sealed class TerminalRenderer : IDisposable
 
     void Flush()
     {
-        if (_buf.Length == BeginUpdate.Length) return;
+        if (_buf.Length == BeginUpdate.Length)
+            return;
         _buf.Write(EndUpdate);
         long start = Stopwatch.GetTimestamp();
         _out.Write(_buf.GetBuffer(), 0, (int)_buf.Length);
@@ -345,7 +442,8 @@ public sealed class TerminalRenderer : IDisposable
     /// </summary>
     public static void Restore()
     {
-        if (Interlocked.Exchange(ref _restored, 1) != 0) return;
+        if (Interlocked.Exchange(ref _restored, 1) != 0)
+            return;
         try
         {
             using var o = Console.OpenStandardOutput();
@@ -353,7 +451,10 @@ public sealed class TerminalRenderer : IDisposable
             o.Write(bytes, 0, bytes.Length);
             o.Flush();
         }
-        catch (IOException e) { Debug.WriteLine(e); }
+        catch (IOException e)
+        {
+            Debug.WriteLine(e);
+        }
     }
 
     static int _restored;
@@ -364,10 +465,17 @@ static class CellShape
     const double Default = 2.0;
 
     [StructLayout(LayoutKind.Sequential)]
-    struct WinSize { public ushort Rows, Cols, XPixel, YPixel; }
+    struct WinSize
+    {
+        public ushort Rows,
+            Cols,
+            XPixel,
+            YPixel;
+    }
 
     [DllImport("libc", EntryPoint = "ioctl", SetLastError = true)]
     static extern int Ioctl(int fd, nuint request, out WinSize ws);
+
     const uint Tiocgwinsz = 0x5413;
 
     /// <summary>Cell height divided by cell width. Returns 2 when the terminal does not report pixel sizes or reports implausible ones.</summary>
@@ -376,11 +484,18 @@ static class CellShape
         double ratio = 0;
         try
         {
-            if (OperatingSystem.IsWindows()) ratio = WindowsConsole.FontRatio();
-            else if (Ioctl(1, Tiocgwinsz, out var ws) == 0 && ws is { XPixel: > 0, YPixel: > 0, Cols: > 0, Rows: > 0 })
+            if (OperatingSystem.IsWindows())
+                ratio = WindowsConsole.FontRatio();
+            else if (
+                Ioctl(1, Tiocgwinsz, out var ws) == 0
+                && ws is { XPixel: > 0, YPixel: > 0, Cols: > 0, Rows: > 0 }
+            )
                 ratio = ((double)ws.YPixel / ws.Rows) / ((double)ws.XPixel / ws.Cols);
         }
-        catch (Exception) { ratio = 0; }
+        catch (Exception)
+        {
+            ratio = 0;
+        }
         return ratio is >= 1.2 and <= 3.0 ? ratio : Default;
     }
 }
@@ -390,33 +505,55 @@ static class WindowsConsole
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     struct ConsoleFontInfoEx
     {
-        public uint Size, Font;
-        public short FontWidth, FontHeight;
-        public uint Family, Weight;
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string FaceName;
+        public uint Size,
+            Font;
+        public short FontWidth,
+            FontHeight;
+        public uint Family,
+            Weight;
+
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string FaceName;
     }
 
     [DllImport("kernel32.dll", SetLastError = true)]
-    static extern bool GetCurrentConsoleFontEx(IntPtr h, bool maximumWindow, ref ConsoleFontInfoEx info);
+    static extern bool GetCurrentConsoleFontEx(
+        IntPtr h,
+        bool maximumWindow,
+        ref ConsoleFontInfoEx info
+    );
 
     /// <summary>Console font height divided by width, or 0 when unknown.</summary>
     public static double FontRatio()
     {
-        var info = new ConsoleFontInfoEx { Size = (uint)Marshal.SizeOf<ConsoleFontInfoEx>(), FaceName = "" };
-        if (!GetCurrentConsoleFontEx(GetStdHandle(-11), false, ref info) || info.FontWidth <= 0) return 0;
+        var info = new ConsoleFontInfoEx
+        {
+            Size = (uint)Marshal.SizeOf<ConsoleFontInfoEx>(),
+            FaceName = "",
+        };
+        if (!GetCurrentConsoleFontEx(GetStdHandle(-11), false, ref info) || info.FontWidth <= 0)
+            return 0;
         return (double)info.FontHeight / info.FontWidth;
     }
 
     [StructLayout(LayoutKind.Sequential)]
     struct ScreenBufferInfo
     {
-        public short SizeX, SizeY, CursorX, CursorY;
+        public short SizeX,
+            SizeY,
+            CursorX,
+            CursorY;
         public ushort Attributes;
-        public short Left, Top, Right, Bottom;
-        public short MaxX, MaxY;
+        public short Left,
+            Top,
+            Right,
+            Bottom;
+        public short MaxX,
+            MaxY;
     }
 
-    [DllImport("kernel32.dll")] static extern bool GetConsoleScreenBufferInfo(IntPtr h, out ScreenBufferInfo info);
+    [DllImport("kernel32.dll")]
+    static extern bool GetConsoleScreenBufferInfo(IntPtr h, out ScreenBufferInfo info);
 
     /// <summary>Reads the console window's width and height in cells with one call. Returns false when the output is not a console.</summary>
     public static bool TryWindowSize(out int columns, out int rows)
@@ -431,14 +568,20 @@ static class WindowsConsole
         return true;
     }
 
-    [DllImport("kernel32.dll")] static extern IntPtr GetStdHandle(int n);
-    [DllImport("kernel32.dll")] static extern bool GetConsoleMode(IntPtr h, out uint mode);
-    [DllImport("kernel32.dll")] static extern bool SetConsoleMode(IntPtr h, uint mode);
+    [DllImport("kernel32.dll")]
+    static extern IntPtr GetStdHandle(int n);
+
+    [DllImport("kernel32.dll")]
+    static extern bool GetConsoleMode(IntPtr h, out uint mode);
+
+    [DllImport("kernel32.dll")]
+    static extern bool SetConsoleMode(IntPtr h, uint mode);
 
     /// <summary>Turns on virtual terminal processing for the Windows console output.</summary>
     public static void EnableVirtualTerminal()
     {
         var h = GetStdHandle(-11);
-        if (GetConsoleMode(h, out var mode)) SetConsoleMode(h, mode | 0x0004);
+        if (GetConsoleMode(h, out var mode))
+            SetConsoleMode(h, mode | 0x0004);
     }
 }
