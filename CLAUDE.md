@@ -26,6 +26,7 @@ Every commit must still build, and every link must resolve in that commit.
   - `build`: `build.sh`, `build.ps1`, the project file, FFmpeg loading.
   - `icon`: the program icon and `tools/icon.py`.
   - `packaging`: `packaging/` (desktop entry, AUR package).
+- `.githooks/pre-commit` formats the staged C#, project and XAML files with CSharpier and only checks those with unstaged changes. CI fails on unformatted files. Enable the hook once per clone with `git config core.hooksPath .githooks`.
 
 ## Releases
 

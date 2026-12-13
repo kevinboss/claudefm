@@ -27,6 +27,12 @@ jobs:
         with:
           global-json-file: global.json
 
+      - name: Check formatting
+        if: matrix.kind == 'linux'
+        run: |
+          dotnet tool restore
+          dotnet csharpier check .
+
       - name: Build (Linux)
         if: matrix.kind == 'linux'
         shell: bash
