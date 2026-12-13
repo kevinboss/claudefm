@@ -21,8 +21,9 @@ stays within HOLD of it. --from skips dump frames whose stream frame index is lo
 
 With --crop and --grid reader the network works as CrabNet.cs does: the region stays within the reader's squares
 (the visible section), the pictures are sampled within the section only, and squares outside the region have none.
---outside keeps the reader's squares there instead; --thin also keeps colourless reader squares next to the
-network's squares. Without --net, as for dumps of the network player, only the player and the port are scored.
+--outside keeps the reader's squares there instead. --thin also keeps colourless reader squares next to the
+network's squares that the network gives at least --thin-floor (0.2, as in CrabNet.cs). Without --net, as for dumps
+of the network player, only the player and the port are scored.
 """
 import argparse
 import json
@@ -44,6 +45,7 @@ from squares import resample
 
 MARGIN = 14
 CROP = OUTSIDE = THIN = False
+THIN_FLOOR = 0.2
 HIGH, LOW, HOLD = 0.7, 0.3, 8.0
 SNAP_HOLD = 0.7
 
@@ -254,7 +256,8 @@ class NetReader:
                 rc = rgb(np.maximum(inner, 0))
                 grey = (inner >= 0) & ((rc.max(-1) - rc.min(-1)) <= SATURATED)
                 near = ndimage.binary_dilation(mine >= 0, np.ones((3, 3), bool))
-                mine = np.where((mine < 0) & grey & near, inner, mine)
+                likely = prob[ctx:rows - ctx, ctx:cols - ctx] >= THIN_FLOOR
+                mine = np.where((mine < 0) & grey & near & likely, inner, mine)
             if not OUTSIDE:
                 full[:] = -1
             full[r0 + ctx:r1 - ctx, c0 + ctx:c1 - ctx] = mine
@@ -343,7 +346,7 @@ def evaluate(dumps, gold, clips, clip, size, nets, grid, start_frame=0):
 
 
 def main():
-    global MARGIN, CROP, OUTSIDE, THIN
+    global MARGIN, CROP, OUTSIDE, THIN, THIN_FLOOR
     ap = argparse.ArgumentParser()
     ap.add_argument('dumps')
     ap.add_argument('gold')
@@ -358,9 +361,11 @@ def main():
     ap.add_argument('--crop', action='store_true', help='region within the reader sprite, pictures within the crop')
     ap.add_argument('--outside', action='store_true', help='keep reader squares outside the region (with --crop)')
     ap.add_argument('--thin', action='store_true', help='keep colourless reader squares next to the network (--crop)')
+    ap.add_argument('--thin-floor', type=float, default=THIN_FLOOR,
+                    help='with --thin, minimum network probability to keep a colourless reader square')
     a = ap.parse_args()
     MARGIN = a.margin
-    CROP, OUTSIDE, THIN = a.crop, a.outside, a.thin
+    CROP, OUTSIDE, THIN, THIN_FLOOR = a.crop, a.outside, a.thin, a.thin_floor
     nets = {}
     for spec in a.net:
         name, rest = spec.split('=')

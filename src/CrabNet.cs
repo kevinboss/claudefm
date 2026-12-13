@@ -14,6 +14,7 @@ sealed unsafe class CrabNet
     const int Margin = 14;
     const float High = 0.7f, Low = 0.3f;
     const float HoldColour = 8;
+    const float ThinFloor = 0.2f;
 
     readonly int _width, _layers;
     readonly float[] _stem, _stemBias, _head, _headBias;
@@ -23,6 +24,7 @@ sealed unsafe class CrabNet
     internal ReadOnlySpan<float> Outputs => _out;
     int[] _xa = [], _xb = [];
     int[] _own = [], _lastOwn = [];
+    float[] _prob = [];
     int _lastCols, _lastRows;
     double _lastPitch, _lastX, _lastY;
     bool _hasLast;
@@ -108,9 +110,9 @@ sealed unsafe class CrabNet
     /// <paramref name="w"/> x <paramref name="h"/> taken at frame position (<paramref name="left"/>,
     /// <paramref name="top"/>) and decides whether each square is solid and its colour. A square solid in the last
     /// frame stays solid while its probability is over 0.3, others need 0.7, and it keeps its last colour while the
-    /// new one is within 8 of it. Colourless squares of the rules next to the network's squares are kept, squares
-    /// further out have none, and coloured squares of the rules the network drops are marked as blends. Without
-    /// coloured squares the rules' squares are returned unchanged.
+    /// new one is within 8 of it. Colourless squares of the rules next to the network's squares are kept when their
+    /// probability is at least 0.2. Squares further out have none. Coloured squares of the rules the network drops
+    /// are marked as blends. Without coloured squares the rules' squares are returned unchanged.
     /// </summary>
     public CrabSprite Read(CrabSprite rules, byte[] rgb, int w, int h, int left, int top)
     {
@@ -131,7 +133,9 @@ sealed unsafe class CrabNet
 
         int n = rules.Cols * rules.Rows;
         if (_own.Length < n) _own = new int[n];
+        if (_prob.Length < n) _prob = new float[n];
         Array.Fill(_own, -1, 0, n);
+        Array.Clear(_prob, 0, n);
         var colours = new int[n];
         Array.Fill(colours, -1);
         Decide(rules, colours, c0 + ctx, r0 + ctx, c1 - ctx, r1 - ctx, padded);
@@ -153,7 +157,7 @@ sealed unsafe class CrabNet
             for (int c = c0; c < c1; c++)
             {
                 int o = ((r - r0 + ctx) * padded + c - c0 + ctx) * 4, k = r * rules.Cols + c;
-                float prob = 1 / (1 + MathF.Exp(-_out[o]));
+                float prob = _prob[k] = 1 / (1 + MathF.Exp(-_out[o]));
                 int before = Before(rules.OriginX + (c + 0.5) * p, rules.OriginY + (r + 0.5) * p);
                 int colour = -1;
                 if (before >= 0 ? prob > Low : prob > High)
@@ -169,7 +173,7 @@ sealed unsafe class CrabNet
             for (int c = c0; c < c1; c++)
             {
                 int k = r * rules.Cols + c, rule = rules.Colours[k];
-                if (_own[k] >= 0 || rule < 0 || PixelArt.Saturation(rule) > PixelArt.MinSaturation) continue;
+                if (_own[k] >= 0 || rule < 0 || PixelArt.Saturation(rule) > PixelArt.MinSaturation || _prob[k] < ThinFloor) continue;
                 bool near = false;
                 for (int y = Math.Max(r - 1, r0); y <= Math.Min(r + 1, r1 - 1) && !near; y++)
                     for (int x = Math.Max(c - 1, c0); x <= Math.Min(c + 1, c1 - 1) && !near; x++)

@@ -96,10 +96,12 @@ That colour margin is small because the outline of an arm in front of the body d
 A wider margin leaves those outline squares stuck at in-between shades.
 Unlike the fixed rules, `CrabNet` does not round colours to a shared set, because that would turn a shade into the wrong neighbour.
 
+`CrabNet` keeps colourless squares the fixed rules find right next to its own squares, as long as it gives them at least a small chance of being crab.
 The training data holds few thin props without colour, such as a fishing line, so `CrabNet` can miss them.
-Colourless squares the fixed rules find right next to `CrabNet`'s squares are therefore kept.
-The network has the opposite problem when a scene fades to flat grey: it can take the flat background for solid squares.
-`CrabSpriteReader` then drops colourless squares in the paper colour that touch no coloured square, once they outnumber the coloured ones.
+Without the check, light dots of a dark scene that touch the crab, such as the sea's dots at a boat's tip, would pop in and out as the crab moves.
+
+`CrabSpriteReader` drops colourless squares in the paper colour that touch no coloured square, once they outnumber the coloured ones.
+When a scene fades to flat grey, `CrabNet` can take the flat background for solid squares.
 
 A coloured square that the fixed rules find and `CrabNet` rejects still counts as a smeared edge and is hidden from scene analysis, so its blurred colours do not become scene characters.
 
