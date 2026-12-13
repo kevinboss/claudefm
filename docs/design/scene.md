@@ -149,6 +149,8 @@ A hatched or tiled background then carries on in step and stays put while the cr
 
 `FillHold` stops characters in the filled area from popping in and out, which scene analysis would otherwise do because even a good fill changes from frame to frame as the strip beside the crab changes.
 It keeps each filled cell's character from the previous frame and moves it along with the scenery whenever a row jumps by a whole cell.
-A character stays until it scrolls out of the filled area.
+A character stays for at most half a second and is then read fresh.
+Without that limit, a character read once from compression smear next to the crab would stay for as long as the cell is filled, such as rows of `#` under a climbing plane.
+The limit is in seconds, not frames, because the analysis rate changes with `--fps` and with how fast the machine is.
 
 A scene cut or a view move clears all three, so an old scene never shows through.

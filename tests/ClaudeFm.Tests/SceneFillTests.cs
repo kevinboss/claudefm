@@ -68,11 +68,30 @@ public class SceneFillTests
         var first = new CellFrame(cols, 1);
         int[] firstChars = [1, 2, 3, 4];
         firstChars.CopyTo(first.Chars, 0);
-        hold.Apply(first, hidden, fw, [0]);
+        hold.Apply(first, hidden, fw, [0], 0);
         var second = new CellFrame(cols, 1);
         int[] secondChars = [5, 6, 7, 8];
         secondChars.CopyTo(second.Chars, 0);
-        hold.Apply(second, hidden, fw, [1]);
+        hold.Apply(second, hidden, fw, [1], 1 / 15.0);
         Assert.Equal(new[] { 5, 6, 2, 3 }, second.Chars);
+    }
+
+    [Fact]
+    public void HoldReadsCellsFreshAfterHalfASecond()
+    {
+        const int cols = 2, fw = cols * AsciiAnalyzer.SamplesX;
+        var hidden = new bool[fw * AsciiAnalyzer.SamplesY];
+        Array.Fill(hidden, true);
+        var hold = new FillHold();
+        CellFrame Frame(int ch, double time)
+        {
+            var f = new CellFrame(cols, 1);
+            Array.Fill(f.Chars, ch);
+            hold.Apply(f, hidden, fw, [0], time);
+            return f;
+        }
+        Frame('#', 0);
+        Assert.Equal('#', Frame(' ', 0.4).Chars[0]);
+        Assert.Equal(' ', Frame(' ', 0.6).Chars[0]);
     }
 }

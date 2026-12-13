@@ -477,7 +477,7 @@ public sealed unsafe class MediaDecoder : IDisposable
                         }
                         sceneRecall.Apply(area, hidden, behind, fw, fh, stale);
                         var cells = analyzer.Analyze(area, spec.Cols, spec.Rows, hidden, behind);
-                        fillHold.Apply(cells, hidden, fw, sceneFill.Shifts);
+                        fillHold.Apply(cells, hidden, fw, sceneFill.Shifts, at);
                         sceneTicks = Stopwatch.GetTimestamp() - sceneStart;
                         var drawn = _target.Measure ? new bool[spec.Cols * spec.Rows] : null;
                         var crabCells = sprite == null ? null : CrabDraw.Draw(cells, sprite, area, fw, map, CrabDraw.Place(sprite, map, ref drawnAt, SnapHold), drawn);
