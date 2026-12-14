@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+"""Cuts random 24x12 cell crops from the dumps and writes each as an enlarged stream image with grid lines.
+
+Usage: crops.py DUMPS OUT COUNT SEED PREFIX
+
+For each crop it writes OUT/<PREFIX>NNN.png, the player's characters as OUT/<PREFIX>NNN_player.txt and one
+OUT/<PREFIX>index.json for the batch. The clips come from $CLAUDEFM_CLIPS, by default the parent of OUT.
+"""
 import json, os, random, sys
 
 from PIL import ImageDraw

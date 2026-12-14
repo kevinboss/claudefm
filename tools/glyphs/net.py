@@ -1,3 +1,7 @@
+"""The GlyphNet convolutional network that scores the scene characters for every cell of a frame.
+
+Imported by train.py, distill.py and export.py.
+"""
 import torch.nn as nn
 
 

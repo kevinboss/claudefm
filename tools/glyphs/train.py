@@ -1,4 +1,12 @@
 #!/usr/bin/env python3
+"""Trains the teacher character network on the labelled crops and prints how well it matches the labels on held-out
+crops.
+
+Usage: train.py DUMPS FOLDER OUT.pt [HELD]
+
+HELD is a comma-separated list of crop ids to hold out, by default an eighth of the crops. The clips come from
+$CLAUDEFM_CLIPS, by default the parent of FOLDER. OUT.pt is then the input of distill.py and export.py.
+"""
 import os, sys
 from concurrent.futures import ThreadPoolExecutor
 

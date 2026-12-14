@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""Draws a contact sheet PNG beside every JSON file that `claudefm test --sheets DIR` saved.
+
+Usage: sheet.py DIR [--clips CLIPS]
+
+With --clips, each sheet starts with the source frame taken from CLIPS/<clip>.ts.
+"""
 import argparse, glob, json, os, subprocess, tempfile
 
 from PIL import Image, ImageDraw, ImageFont

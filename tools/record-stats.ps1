@@ -1,3 +1,11 @@
+<#
+.SYNOPSIS
+Builds claudefm for Windows, runs it with --stats and commits the timing CSV to the stats branch of the clips
+repository.
+
+.EXAMPLE
+.\tools\record-stats.ps1 [-Clips PATH] [-ClipsUrl URL] [claudefm arguments]
+#>
 param(
     [string] $Clips,
     [string] $ClipsUrl,

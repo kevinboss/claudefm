@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+"""Records the Linux release build in a pseudo-terminal and writes the demo GIF, docs/claudefm-demo.gif by default.
+
+Usage: demo.py [input] [--out FILE] [--loop]
+
+Run it from the repository root after ./build.sh. Without input it records the live stream. With --loop it keeps the
+part of the capture that loops without a visible jump.
+"""
 import argparse, fcntl, os, pty, select, signal, struct, subprocess, sys, tempfile, termios, time
 
 import pyte

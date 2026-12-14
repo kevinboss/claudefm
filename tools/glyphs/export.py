@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+"""Converts a trained network (.pt from train.py or distill.py) to the binary weights file that claudefm loads.
+
+Usage: export.py MODEL.pt OUT.bin
+"""
 import struct, sys
 
 import torch

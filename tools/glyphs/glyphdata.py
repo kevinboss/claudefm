@@ -1,3 +1,8 @@
+"""Shared constants and loaders for the glyph tools: the crop size, the character list, the frame dumps, the stream
+crops and the label files.
+
+Imported by crops.py, autolabel.py, train.py, distill.py and export.py.
+"""
 import functools, glob, json, os, struct, subprocess, tempfile
 
 import numpy as np

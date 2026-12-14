@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+"""Relabels the cells of dark crops from the shapes of their bright pixels (dots, dashes and vertical strokes) and
+writes a .auto file beside each scratch label.
+
+Usage: autolabel.py DUMPS FOLDER
+
+The clips come from $CLAUDEFM_CLIPS, by default the parent of FOLDER. Training prefers the .auto files.
+"""
 import os, sys
 
 import numpy as np
