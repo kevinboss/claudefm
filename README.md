@@ -11,7 +11,11 @@
 <p align="center">
   <img src="https://img.shields.io/badge/.NET-512BD4?logo=dotnet&logoColor=white" alt=".NET">
   <img src="https://img.shields.io/badge/Claude-D97757?logo=claude&logoColor=white" alt="Claude">
+  <a href="https://github.com/kevinboss/maple"><img src="https://img.shields.io/scoop/v/claudefm?bucket=https://github.com/kevinboss/maple" alt="Scoop"></a>
   <a href="https://aur.archlinux.org/packages/claudefm-bin"><img src="https://img.shields.io/aur/version/claudefm-bin?label=AUR" alt="AUR"></a>
+  <a href="https://github.com/kevinboss/claudefm/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/kevinboss/claudefm/ci.yml?label=CI" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/kevinboss/claudefm" alt="License"></a>
+  <a href="https://github.com/kevinboss/heartbeat"><img src="https://raw.githubusercontent.com/kevinboss/heartbeat/main/badges/kevinboss_claudefm.svg" alt="Heartbeat"></a>
 </p>
 
 > I build this project with AI coding tools. I own the design, read selected parts of the implementation, and test every change thoroughly before it ships.
