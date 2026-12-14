@@ -6,7 +6,7 @@ To understand how claudefm works, see [docs/design](docs/design/README.md).
 
 ## Prerequisites
 
-- The [.NET 10 SDK](https://dotnet.microsoft.com/download).
+- The [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0), the version `global.json` pins.
 - For `build.sh`: `curl`, `tar` and `xz`, plus `unzip` when building for Windows.
   `build.ps1` uses the `curl.exe` and `tar.exe` shipped with Windows.
 - For `dotnet run` and `dotnet test` on Linux: the system FFmpeg 9 shared libraries and PulseAudio or PipeWire.

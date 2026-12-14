@@ -29,21 +29,25 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Setup dotnet
-        uses: actions/setup-dotnet@v5.0.1
+        uses: actions/setup-dotnet@v6.1.0
         with:
           global-json-file: global.json
 
       - name: Create build data
         shell: bash
         id: build-data
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          TARGET: ${{ matrix.target }}
         run: |
-          tag="${{ github.event.release.tag_name }}"
-          echo "tag=$tag" >> $GITHUB_OUTPUT
-          echo "version=${tag:1}" >> $GITHUB_OUTPUT
-          echo "release_name=claudefm-$tag-${{ matrix.target }}" >> $GITHUB_OUTPUT
+          {
+            echo "tag=$TAG"
+            echo "version=${TAG#v}"
+            echo "release_name=claudefm-$TAG-$TARGET"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Build (Linux)
         if: matrix.kind == 'linux'

@@ -54,8 +54,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="FFmpeg.AutoGen" Version="9.0.1.1" />
-    <PackageReference Include="YoutubeExplode" Version="6.6.4" />
-    <PackageReference Include="Spectre.Console.Cli" Version="0.57.2" />
+    <PackageReference Include="FFmpeg.AutoGen" />
+    <PackageReference Include="YoutubeExplode" />
+    <PackageReference Include="Spectre.Console.Cli" />
   </ItemGroup>
 </Project>

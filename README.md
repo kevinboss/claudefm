@@ -57,7 +57,7 @@ On Linux, sound goes through PulseAudio or PipeWire.
 
 ## Build from source
 
-You need the .NET 10 SDK.
+You need the .NET 11 SDK.
 On Linux, you also need `curl`, `tar` and `xz`:
 
 ```bash
@@ -65,7 +65,7 @@ On Linux, you also need `curl`, `tar` and `xz`:
 ```
 
 On Windows, run `./build.ps1` in PowerShell.
-It uses Windows' built-in `curl` and `tar`, so it needs only the .NET 10 SDK.
+It uses Windows' built-in `curl` and `tar`, so it needs only the .NET 11 SDK.
 
 The build writes `dist/linux-x64/claudefm` on Linux and `dist/win-x64/claudefm.exe` on Windows, with the licence files next to it.
 
