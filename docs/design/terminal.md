@@ -71,7 +71,9 @@ This stops an old video frame, from before zen mode or before a dropped connecti
 
 Most changes use `Dissolve`: each cell switches from the old layer to the new one at its own random moment, and both layers keep moving underneath.
 The change between the light and dark walls uses `Fade` instead, because a dissolve between light and dark would scatter harsh cells over the screen.
-`Fade` changes the colours gradually and switches the characters at random moments.
+`Fade` changes the colours of all cells together over 2.5 seconds, slowly at the start and the end, and switches the characters at random moments.
+At the wall's 15 frames a second, the screen's brightness then changes by only a few levels per frame.
+Letting each cell fade its colour at its own moment shows as visible noise on the flat wall.
 
 claudefm cannot find out the terminal's background colour, so `Fade` blends towards a dark grey.
 On a terminal with a very different background, the fade to or from the dark wall ends with a small jump.

@@ -127,8 +127,7 @@ sealed class Dissolve : ITransition
 
 sealed class Fade : ITransition
 {
-    public const int Steps = 9,
-        DefaultBackground = 0x1C1C1C,
+    public const int DefaultBackground = 0x1C1C1C,
         DefaultForeground = 0xCCCCCC;
 
     readonly float[] _charAt;
@@ -146,28 +145,26 @@ sealed class Fade : ITransition
 
     /// <summary>
     /// Writes into <paramref name="output"/> the cells of <paramref name="from"/> and <paramref name="to"/> mixed
-    /// evenly at one of <see cref="Steps"/> steps for <paramref name="elapsed"/> seconds: the background and the
-    /// character colour of every cell move together from the colours of <paramref name="from"/> to those of
-    /// <paramref name="to"/>, and each cell changes its character at a random time. A plain background counts as
-    /// <see cref="DefaultBackground"/> while it is mixed. The first step is <paramref name="from"/> and the end is
-    /// <paramref name="to"/> as it is. Returns true at the end.
+    /// for <paramref name="elapsed"/> seconds: the background and the character colour of every cell move together
+    /// from the colours of <paramref name="from"/> to those of <paramref name="to"/>, slowly at the start and the end
+    /// and fastest halfway, and each cell changes its character at a random time. A plain background counts as
+    /// <see cref="DefaultBackground"/> while it is mixed. At zero seconds the output is <paramref name="from"/> and
+    /// at the end <paramref name="to"/> as it is. Returns true at the end.
     /// </summary>
     public bool Compose(CellFrame from, CellFrame to, double elapsed, CellFrame output)
     {
-        int step = (int)(elapsed / Seconds * Steps);
-        if (step >= Steps)
-            step = Steps;
+        double share = Math.Clamp(elapsed / Seconds, 0, 1);
+        float t = (float)(share * share * (3 - 2 * share));
         for (int i = 0; i < _charAt.Length; i++)
         {
-            if (step <= 0 || step >= Steps)
+            if (share <= 0 || share >= 1)
             {
-                var src = step <= 0 ? from : to;
+                var src = share <= 0 ? from : to;
                 output.Chars[i] = src.Chars[i];
                 output.Fg[i] = src.Fg[i];
                 output.Bg[i] = src.Bg[i];
                 continue;
             }
-            float t = step / (float)Steps;
             output.Chars[i] = elapsed >= _charAt[i] ? to.Chars[i] : from.Chars[i];
             output.Fg[i] = Wall.Mix(
                 Resolve(from.Fg[i], DefaultForeground),
@@ -180,7 +177,7 @@ sealed class Fade : ITransition
                 t
             );
         }
-        return step >= Steps;
+        return share >= 1;
     }
 
     static int Resolve(int colour, int plain) => colour < 0 ? plain : colour;
@@ -191,7 +188,7 @@ sealed class Stage
     const double WallFps = 15,
         IntoWall = 0.4,
         OutOfWall = 0.75,
-        BetweenWalls = 0.6;
+        BetweenWalls = 2.5;
     const int DefaultPaper = 0xE4E2DC,
         DefaultInk = 0x3A3A3A,
         DarkLow = 0x101010,
