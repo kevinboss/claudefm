@@ -13,6 +13,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           check-name: Release (windows)
+          checks-discovery-timeout: 1800
           repo-token: ${{ secrets.GITHUB_TOKEN }}
 
   publish:
