@@ -525,7 +525,7 @@ static class Player
                     }
 
                     if (show != null && show.View == view)
-                        stage.Offer(Layer.Video, show.Cells);
+                        stage.Offer(Layer.Video, show.Cells, show.CrabCells);
                     if (show != null || !double.IsNaN(clock))
                         (connected, status) = (true, null);
                     if (!double.IsNaN(rawClock))

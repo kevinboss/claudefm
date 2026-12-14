@@ -46,8 +46,7 @@ public sealed class TerminalRenderer : IDisposable
     int _curFg = -1,
         _curBg = -1;
     bool _fullRedraw = true;
-    CellFrame? _last;
-    (int X0, int Y0, int X1, int Y1)? _lastCrab;
+    VideoFrame? _last;
 
     public int Columns => _cols;
 
@@ -120,8 +119,8 @@ public sealed class TerminalRenderer : IDisposable
         bool full = _fullRedraw;
         if (full || _barDirty)
             LayoutBar();
-        (_last, _lastCrab) = (f.Cells, f.CrabCells);
-        DrawCells(f.Cells, f.CrabCells);
+        _last = f;
+        DrawCells(f);
         if (full || _barDirty)
             DrawBar();
         _fullRedraw = false;
@@ -208,11 +207,12 @@ public sealed class TerminalRenderer : IDisposable
     bool UnderBar(int row, int col) =>
         row >= BarRow && row < BarRow + _barRows && col >= _barCol && col < _barCol + _barWidth;
 
-    void DrawCells(CellFrame f, (int X0, int Y0, int X1, int Y1)? crab)
+    void DrawCells(VideoFrame frame)
     {
+        var f = frame.Cells;
         int cursorRow = -1,
             cursorCol = -1;
-        _screen.Begin(crab);
+        _screen.Begin(frame.CrabCells, frame.Exact);
         for (int row = 0; row < Math.Min(f.Rows, _rows); row++)
         {
             for (int col = 0; col < Math.Min(f.Cols, _cols); col++)
@@ -243,7 +243,7 @@ public sealed class TerminalRenderer : IDisposable
         if (_last != null && !_fullRedraw)
         {
             LayoutBar();
-            DrawCells(_last, _lastCrab);
+            DrawCells(_last);
         }
         DrawBar();
         Flush();

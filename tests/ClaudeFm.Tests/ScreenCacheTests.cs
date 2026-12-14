@@ -45,6 +45,14 @@ public class ScreenCacheTests
     }
 
     [Fact]
+    public void SendsSmallChangesEverywhereInAnExactFrame()
+    {
+        var screen = Shown(Outline);
+        screen.Begin(null, exact: true);
+        Assert.True(screen.Take(0, 30, ' ', 0, Body));
+    }
+
+    [Fact]
     public void SkipsUnchangedCrabCells()
     {
         var screen = Shown(Body);

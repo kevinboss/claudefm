@@ -18,6 +18,9 @@ public sealed class VideoFrame(ViewRequest view, double pts, CellFrame cells)
     public CellFrame Cells { get; } = cells;
     internal CrabSprite? Sprite { get; init; }
     public (int X0, int Y0, int X1, int Y1)? CrabCells { get; init; }
+
+    /// <summary>True when the cells carry no video noise, so the renderer sends every change of every cell.</summary>
+    public bool Exact { get; init; }
     public int Halo { get; init; }
     internal byte[]? Samples { get; init; }
     internal bool[]? Drawn { get; init; }

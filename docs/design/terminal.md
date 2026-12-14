@@ -8,11 +8,14 @@ It ignores the small colour changes that video compression causes, which keeps t
 
 After a slow fade, ignoring small changes could leave cells slightly off their final colour.
 In every frame, `TerminalRenderer` therefore rechecks one part of the screen more strictly, and the part moves on each time.
-Soon after a fade ends, every cell has its exact colour.
+Soon after a fade ends, every cell is within 8 of its final colour.
 
 Every change in the crab's box, in this frame or the last, is sent.
 Its shades, such as the outline of an arm held over its body, lie closer together than the colour difference the renderer ignores.
 Ignoring small changes there would leave the old outline on screen after the arm moves.
+
+The walls, zen mode and the transitions between them are drawn without video, so every change there is sent too.
+A fade moves each cell by less than the ignored difference per frame, so ignoring small changes would leave rows behind as stripes until the strict recheck reached them.
 
 The renderer also keeps its output short, for example by redrawing a small gap of unchanged cells when that is shorter than moving the cursor.
 

@@ -5,7 +5,8 @@ namespace ClaudeFm;
 /// whose colours moved by at most 24 (summed over red, green and blue) is skipped, so the noise of the video does not
 /// resend most of the screen every frame. Each frame a twentieth of the screen is compared within 8 instead, so a
 /// skipped change is sent within 20 frames. Cells in the crab's box of this frame or the last are sent on any change,
-/// because the crab's shades, such as an outline over its body, lie closer together than 24.
+/// because the crab's shades, such as an outline over its body, lie closer together than 24. So is every cell of a
+/// frame drawn as exact, such as the walls, whose fades move each cell by less than 24 a frame.
 /// </summary>
 sealed class ScreenCache
 {
@@ -13,6 +14,7 @@ sealed class ScreenCache
         SettleTolerance = 8,
         SettleFrames = 20;
 
+    bool _exact;
     int _cols,
         _rows,
         _settleFrom,
@@ -48,9 +50,13 @@ sealed class ScreenCache
         _crab = _lastCrab = null;
     }
 
-    /// <summary>Starts a frame whose crab covers the cells in <paramref name="crab"/>, or none.</summary>
-    public void Begin((int X0, int Y0, int X1, int Y1)? crab)
+    /// <summary>
+    /// Starts a frame whose crab covers the cells in <paramref name="crab"/>, or none, and whose every cell is sent on
+    /// any change when <paramref name="exact"/> is true.
+    /// </summary>
+    public void Begin((int X0, int Y0, int X1, int Y1)? crab, bool exact = false)
     {
+        _exact = exact;
         int cells = _cols * _rows;
         _slice = Math.Max(cells / SettleFrames, 1);
         _settleFrom = (_settleFrom + _slice) % Math.Max(cells, 1);
@@ -66,7 +72,7 @@ sealed class ScreenCache
         int idx = row * _cols + col,
             cells = _cols * _rows;
         bool same;
-        if (In(_crab, row, col) || In(_lastCrab, row, col))
+        if (_exact || In(_crab, row, col) || In(_lastCrab, row, col))
             same = _char[idx] == ch && _bg[idx] == bg && (ch == ' ' || _fg[idx] == fg);
         else
         {

@@ -204,6 +204,7 @@ sealed class Stage
         _darkWall;
     readonly HashSet<int> _scene;
     readonly CellFrame?[] _content = new CellFrame?[4];
+    readonly (int X0, int Y0, int X1, int Y1)?[] _crab = new (int, int, int, int)?[4];
     readonly bool[] _fresh = new bool[4];
     readonly Stopwatch _clock = Stopwatch.StartNew();
     Layer _shown = Layer.Wall,
@@ -226,10 +227,14 @@ sealed class Stage
 
     public bool Paused { get; set; }
 
-    /// <summary>Sets the newest picture of <paramref name="layer"/> and marks the layer ready to be shown.</summary>
-    public void Offer(Layer layer, CellFrame cells)
+    /// <summary>
+    /// Sets the newest picture of <paramref name="layer"/>, with the crab in the cells of <paramref name="crab"/>
+    /// if it shows one, and marks the layer ready to be shown.
+    /// </summary>
+    public void Offer(Layer layer, CellFrame cells, (int X0, int Y0, int X1, int Y1)? crab = null)
     {
         _content[(int)layer] = cells;
+        _crab[(int)layer] = crab;
         _fresh[(int)layer] = true;
         if (layer == _shown)
             _dirty = true;
@@ -304,7 +309,7 @@ sealed class Stage
             {
                 _dissolve = null;
                 if (to != null)
-                    Draw(to);
+                    Draw(to, _shown);
                 return double.PositiveInfinity;
             }
             if (_dissolve.Compose(from, to, now - _dissolveStart, _composed))
@@ -321,7 +326,7 @@ sealed class Stage
         if (_dirty && Content(_shown) is { } cells)
         {
             _dirty = false;
-            Draw(cells);
+            Draw(cells, _shown);
         }
         else
             _screen.DrawBarIfChanged();
@@ -361,7 +366,14 @@ sealed class Stage
         _nextTick = now;
     }
 
-    void Draw(CellFrame cells) => _screen.Draw(new VideoFrame(_view!, double.NaN, cells));
+    void Draw(CellFrame cells, Layer? layer = null) =>
+        _screen.Draw(
+            new VideoFrame(_view!, double.NaN, cells)
+            {
+                CrabCells = layer is { } l ? _crab[(int)l] : null,
+                Exact = layer != Layer.Video,
+            }
+        );
 
     void ResetWall(Layer layer)
     {
