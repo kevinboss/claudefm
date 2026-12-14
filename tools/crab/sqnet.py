@@ -26,8 +26,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-CLIPS = ['boat-fishing', 'boat-rowing', 'camera', 'campfire', 'cycling', 'glasses-walk', 'hat-walk', 'plane-night',
-         'reading']
+CLIPS = ['binoculars', 'boat-fishing', 'boat-rowing', 'camera', 'campfire', 'cycling', 'glasses-walk', 'hat-walk',
+         'plane-night', 'reading']
 STORED = 8
 
 

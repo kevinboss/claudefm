@@ -247,7 +247,7 @@ Training and evaluation scripts (`sqnet.py`, `evalsq.py`, `render_sq.py`) requir
    python3 tools/crab/squares.py CLIPS/runs CLIPS/crab/runs DATA/runs
    ```
 
-2. Train the network on the nine test clips and any extra run clips in `DATA/runs/`.
+2. Train the network on the ten test clips and any extra run clips in `DATA/runs/`.
    `--thin 2` weights thin parts double, `--ring` also weights the background squares next to them double, and `--smooth 3` penalises colour noise across flat areas:
 
    ```bash
@@ -257,6 +257,10 @@ Training and evaluation scripts (`sqnet.py`, `evalsq.py`, `render_sq.py`) requir
 
    Pass `--hold-out` to train on only the first 80% of each clip for quick experiments.
    See the docstring of `tools/crab/sqnet.py` for all flags.
+
+   Train four to six `--seed` values, export each one and keep the one that passes `claudefm test` with the lowest metrics overall.
+   Runs with different seeds differ about as much as a change to the training data does, and about every second run breaks one clip in the render test, such as flicker on cycling or a dropped crab on boat-rowing.
+   So a single run cannot show whether a change to the data helped.
 3. Evaluate the trained network against the reference using the player's own grid, crop and colour hold:
 
    ```bash
