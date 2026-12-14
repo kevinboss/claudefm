@@ -83,7 +83,8 @@ Every metric except `ms` skips the start of each clip:
 - `wobble`: percentage of crab-coloured cells that change between frames while the video under them stays the same, so the crab's own animation does not count.
 - `ghost`: cells per frame next to the drawn crab showing a crab colour outside the crab.
 - `halo`: cells per frame where the scene behind the crab fell back to the plain background colour.
-- `dropout`: how often a part of the crab, such as a stick or page, drops out and reappears.
+- `dropout`: how often a part of the crab, such as a stick or page, drops out and reappears within a second.
+  A part that stays away longer, such as a prop the crab puts down, does not count as a dropout.
 - `leftover`: cells per frame within 4 cells of the drawn crab that show a character or colour where the video is flat, such as characters kept behind the crab for too long.
   On the boat clips it also counts sea dots the fill continues below the boat, so compare only against the baseline.
 - `stale`: percentage of cells in the crab's box where the terminal would still show an older picture, because the renderer skipped a small change (see [Sending only what changed](docs/design/terminal.md#sending-only-what-changed)).

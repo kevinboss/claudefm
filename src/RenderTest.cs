@@ -23,6 +23,7 @@ static class RenderTest
     const int Align = 2;
     const int Reach = 4;
     const int MinPart = 5;
+    const double MaxGap = 1;
     const float CrabColour = 36;
     const float FlatSpread = 24;
     const int FullBlock = 0x2588;
@@ -425,11 +426,27 @@ static class RenderTest
         for (int j = 0; j < classes.Count; j++)
         {
             var n = Enumerable.Range(0, read.Count).Select(i => counts[j, i]).ToArray();
-            int median = n.Order().ElementAt(n.Length / 2);
+            var shown = n.Where(v => v > 0).Order().ToArray();
+            if (shown.Length == 0)
+                continue;
+            int median = shown[shown.Length / 2];
             if (median < MinPart)
                 continue;
-            int drops = n.Count(v => v < median / 2.0);
-            checks += (double)n.Length * median;
+            int first = Array.FindIndex(n, v => v >= median / 2.0),
+                last = Array.FindLastIndex(n, v => v >= median / 2.0);
+            int drops = 0;
+            for (int i = first + 1; i < last; i++)
+            {
+                if (n[i] >= median / 2.0)
+                    continue;
+                int end = i;
+                while (n[end + 1] < median / 2.0)
+                    end++;
+                if (read[end + 1].Pts - read[i - 1].Pts <= MaxGap)
+                    drops += end - i + 1;
+                i = end;
+            }
+            checks += (double)(last - first + 1) * median;
             events += (double)drops * median;
         }
         return checks == 0 ? 0 : 100.0 * events / checks;
