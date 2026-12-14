@@ -1,4 +1,5 @@
 {
-  "note": "The white fishing line hangs apart from the rod and the crab, one square wide; light colourless lines near the object join it.",
-  "params": {"lines": [150, 4, 3]}
+  "note": "The white fishing line hangs apart from the rod and the crab, one square wide. Light colourless lines near the object join it. When the line is cast it sags into a wide curve, and the blue fish hangs or jumps apart from it. The reading then drops both, the line as too wide and the fish as too small. So in the sky above the crab, up to row 21, groups of at least three solid squares count as object. Below row 21 the rod ends and the head starts.",
+  "params": {"lines": [150, 4, 3]},
+  "add_box": [[0, 599, 25, -10, 70, 21]]
 }

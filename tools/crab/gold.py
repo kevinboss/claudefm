@@ -38,6 +38,15 @@ Hand corrections: tools/crab/corrections/<clip>.json, when present, holds
                 one square away from the object join it), paper ([r, g, b] background colour), paper_gap (RGB
                 distance from the paper above which a square can be object), lines ([lo, least, gap]: groups of
                 light colourless squares that form a line near the object count as object, see light_lines())
+    "borrow":   [[first frame, last frame], ...]   for frames where the reading drops parts that the stream still
+                shows, such as blurred wings or a propeller: each frame in the range gets the object squares of the
+                nearest frame outside the range (the earlier one on a tie), after that frame's other corrections, laid
+                on by the crab grid lines lx/ly. A square is taken only where this frame's square is not object, lies
+                away from the paper and is within 1.5 SNAP of the taken colour, so parts that moved or vanished stay out
+    "add_box":  [[first frame, last frame, c0, r0, c1, r1], ...]   inside these crab squares, groups of at least three
+                solid non-object squares away from the paper become object, in their nearest palette colour, however
+                far they lie from the crab: for props that move apart from it, such as a fish swinging on a fishing
+                line. Smaller groups stay as the reading found them
     "keep_box": [[first frame, last frame, c0, r0, c1, r1], ...]   squares outside all active boxes are not object
     "light_box": [[first frame, last frame, c0, r0, c1, r1], ...]   squares of a light palette colour (luma over
                 190) outside all active boxes are not object
@@ -46,7 +55,8 @@ Hand corrections: tools/crab/corrections/<clip>.json, when present, holds
                 this stream rectangle are not object; with "grey" only squares of a colourless palette colour
     "include":  [[first frame, last frame, c, r, [r, g, b] or null], ...]   sets a square to the nearest palette colour,
                 or to not object for null
-Corrections apply after the automatic reading, in this order; stats count the frames and squares they changed.
+Corrections apply after the automatic reading: borrow and add_box first, then the removals and include entries.
+Stats count the frames and squares they changed.
 
 Square (c, r) of a frame covers stream x in [x + c * p, x + (c + 1) * p) and y likewise. Frames where no
 grid is readable have cols = rows = 0. In a frame where the crab holds still, square (c, r) of consecutive frames is
@@ -242,16 +252,26 @@ def unwrap(c, offs, phx, phy, p):
     return ux, uy
 
 
-def smooth(u, weight):
-    """Removes jitter from a line position series: frames with weak edges follow their neighbours, single-frame outliers
-    take the median of five frames, and runs that stay within 0.2 pixels take their median."""
+def smooth(u, weight, p):
+    """Removes jitter from a line position series with pitch p: frames with weak edges follow their neighbours,
+    single-frame outliers take the median of five frames, and runs that stay within 0.2 pixels take their median.
+    A frame is no outlier when it lies off that median by part of a pitch but fits the median of the same five frames
+    moved by whole pitches towards it. That happens when the crab drifts by part of a pixel each frame and the line
+    jumps by whole pitches as the sprite moves, as the plane does."""
     v = u.copy()
     good = weight >= 0.2
     if good.sum() >= 2 and not good.all():
         idx = np.arange(len(u))
         v[~good] = np.interp(idx[~good], idx[good], u[good])
     m = ndimage.median_filter(v, size=5, mode="nearest")
-    v = np.where(np.abs(v - m) > 0.35, m, v)
+    far = np.abs(v - m) > 0.35
+    for t in np.nonzero(far)[0]:
+        w = v[max(t - 2, 0):t + 3]
+        w = w - p * np.round((w - v[t]) / p)
+        part = (v[t] - m[t] + p / 2) % p - p / 2
+        if abs(part) > 0.35 and abs(v[t] - np.median(w)) <= 0.35:
+            far[t] = False
+    v = np.where(far, m, v)
     out = v.copy()
     start = 0
     for t in range(1, len(v) + 1):
@@ -446,16 +466,43 @@ def load_corrections(name):
         return json.load(f)
 
 
-def apply_corrections(fix, t, idx, c0, r0, palette, lx, ly, p):
-    """Applies the hand corrections that cover frame t to a frame's labels, whose cell (0, 0) is crab square (c0, r0)
-    and whose crab grid lines pass through (lx, ly) at pitch p: squares outside every active keep box, inside an
-    exclude box, light squares outside every active light box, or squares with their centre inside an
-    exclude_stream rectangle become non-object; include entries set a
-    square to the palette colour nearest the given RGB colour."""
+def borrow_source(fix, t, n, seg):
+    """Returns the frame whose object squares frame t borrows, or None: the nearest frame in t's pitch segment outside
+    the borrow range that covers t, taking the earlier one on a tie."""
+    for f0, f1 in fix.get("borrow", []):
+        if f0 <= t <= f1:
+            options = [s for s in (f0 - 1, f1 + 1) if 0 <= s < n and seg[s] == seg[t]]
+            if options:
+                return min(options, key=lambda s: abs(s - t))
+    return None
+
+
+def borrow(idx, d, src, src_idx, palette):
+    """Returns a frame's labels with the object squares of another frame added, laid on by crab position, where the
+    frame's square is not object, lies away from the paper and is within 1.5 SNAP of the other frame's colour."""
+    o = aligned(src, d, None, -1, src_idx)
+    near = np.linalg.norm(d["med"] - palette[np.maximum(o, 0)], axis=-1) <= 1.5 * SNAP
+    return np.where((idx < 0) & (o >= 0) & d["far"] & near, o, idx)
+
+
+def apply_corrections(fix, t, idx, d, near, palette, lx, ly, p):
+    """Applies the hand corrections that cover frame t to a frame's labels, whose cells d holds and whose crab grid
+    lines pass through (lx, ly) at pitch p. Groups of at least three solid squares away from the paper inside an active
+    add box become object in their nearest palette colour (near). Squares outside every active keep box, inside an
+    exclude box, light squares outside every active light box, or squares with their centre inside an exclude_stream
+    rectangle become non-object. Include entries set a square to the palette colour nearest the given RGB colour."""
     rows, cols = idx.shape
+    c0, r0 = d["c0"], d["r0"]
     cc = np.arange(cols)[None, :] + c0
     rr = np.arange(rows)[:, None] + r0
     out = idx.copy()
+    for f0, f1, a0, b0, a1, b1 in fix.get("add_box", []):
+        if f0 <= t <= f1:
+            hit = (cc >= a0) & (cc <= a1) & (rr >= b0) & (rr <= b1) & d["flat"] & d["far"] & (out < 0)
+            groups, count = ndimage.label(hit, np.ones((3, 3), bool))
+            sizes = np.r_[0, ndimage.sum(hit, groups, np.arange(1, count + 1))]
+            hit = sizes[groups] >= 3
+            out[hit] = near[hit]
     grey = np.r_[np.ptp(palette, 1) < 40, False]
     for e in fix.get("exclude_stream", []):
         f0, f1, x0, y0, x1, y1 = e[:6]
@@ -650,7 +697,7 @@ def process(clip_path):
         phx = (np.angle(zx) / (2 * np.pi) * q) % q + offs[a:b, 0]
         phy = (np.angle(zy) / (2 * np.pi) * q) % q + offs[a:b, 1]
         raw_x[a:b], raw_y[a:b] = unwrap(c[a:b], offs[a:b], phx, phy, q)
-        ux[a:b], uy[a:b] = smooth(raw_x[a:b], sx), smooth(raw_y[a:b], sy)
+        ux[a:b], uy[a:b] = smooth(raw_x[a:b], sx, q), smooth(raw_y[a:b], sy, q)
 
     def near_frames(t, ks):
         """Returns the frames t + k for k in ks that exist and share frame t's pitch segment."""
@@ -737,7 +784,7 @@ def process(clip_path):
         raw_all[sl] = lab[t]["idx"]
     twins = find_twins(sure_all, seg)
 
-    frames, blur_total, obj_total, hand_frames, hand_squares = [], 0, 0, 0, 0
+    auto = []
     for t, d in enumerate(cells):
         idx = lab[t]["idx"].copy()
         conf = lab[t]["conf"]
@@ -773,9 +820,21 @@ def process(clip_path):
                 idx = np.where(d["stick_box"] & ~d["stick"] & below & dark[idx], -1, idx)
             idx = np.where(d["slanted"], lab[t]["near"], idx)
         idx = np.where(main_parts(idx >= 0), idx, -1)
-        idx = np.where(partial_edge(idx >= 0, d["cover"]), -1, idx)
-        before = idx.copy()
-        idx = apply_corrections(fix, t, idx, d["c0"], d["r0"], palette, ux[t], uy[t], P[t])
+        auto.append(np.where(partial_edge(idx >= 0, d["cover"]), -1, idx))
+
+    def corrected(t, idx):
+        """Returns frame t's labels idx after the hand corrections."""
+        return apply_corrections(fix, t, idx, cells[t], lab[t]["near"], palette, ux[t], uy[t], P[t])
+
+    fixed = [corrected(t, auto[t]) for t in range(n)]
+    frames, blur_total, obj_total, hand_frames, hand_squares = [], 0, 0, 0, 0
+    for t, d in enumerate(cells):
+        conf = lab[t]["conf"]
+        before = auto[t]
+        idx = fixed[t]
+        s = borrow_source(fix, t, n, seg)
+        if s is not None:
+            idx = corrected(t, borrow(before, d, cells[s], fixed[s], palette))
         changed = idx != before
         hand_squares += int(changed.sum())
         hand_frames += int(changed.any())
