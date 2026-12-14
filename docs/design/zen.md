@@ -27,12 +27,12 @@ Zen mode starts and ends through the walls, like any other change of view (see [
 
 `zen.bin` holds a colour list and then the frames, where each run of equal squares is stored once.
 Neighbouring squares are often the same colour or empty, so this makes the file small.
-The byte layout is in [CONTRIBUTING.md](../../CONTRIBUTING.md#zen-loop).
+The byte layout is in [tools/README.md](../../tools/README.md#zen-loop).
 
 ## Making the loop
 
 `claudefm zen` builds `zen.bin` from a recording of the meditation scene, using the player's own decoder and crab reader, so the zen crab looks like the live one.
-The command and its options are in [CONTRIBUTING.md](../../CONTRIBUTING.md#zen-loop).
+The command and its options are in [tools/README.md](../../tools/README.md#zen-loop).
 
 Played back directly, live readings would flicker, because they have small errors from frame to frame.
 The recording also shows scenery and light paper through gaps such as the arm holes.

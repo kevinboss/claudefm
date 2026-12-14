@@ -18,7 +18,7 @@ claudefm [input] [options]
 | --- | --- |
 | `--fps <N>` | Frames drawn per second, from 1 to 60. Default: 15. Claude FM streams at 30 fps, so values above 30 change nothing for it. |
 | `--software-decoding` | Decode video on the CPU instead of the graphics chip. See [Hardware decoding](#hardware-decoding). |
-| `--stats <FILE>` | Log per-frame timing statistics as CSV to `FILE`. See [CONTRIBUTING.md](../CONTRIBUTING.md#timing-statistics) for the columns and analysis script. |
+| `--stats <FILE>` | Log per-frame timing statistics as CSV to `FILE`. See [tools/README.md](../tools/README.md#timing-statistics) for the columns and analysis script. |
 | `-h`, `--help` | Show options and exit. |
 | `-v`, `--version` | Print the claudefm version, the FFmpeg version and the folder FFmpeg was loaded from. |
 

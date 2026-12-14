@@ -35,4 +35,4 @@ Every commit must still build, and every link must resolve in that commit.
 
 ## Docs
 
-The docs follow the Diátaxis split: `README.md` (overview), `docs/usage.md` (reference), `docs/how-to.md` (how-to guides), `docs/design/` (explanation) and `CONTRIBUTING.md` (contributor how-to and repository layout).
+The docs follow the Diátaxis split: `README.md` (overview), `docs/usage.md` (reference), `docs/how-to.md` (how-to guides), `docs/design/` (explanation), `CONTRIBUTING.md` (building, testing, pull requests and repository layout) and the READMEs in `tools/` (how to retrain the networks and rebuild the generated files, next to their scripts).

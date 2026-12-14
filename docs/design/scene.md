@@ -116,7 +116,7 @@ So a larger network learns from the labelled pieces first.
 The small network then learns to copy the larger one's scores on every cell of every recorded frame.
 It comes close to the larger network and needs far less CPU.
 
-For the retraining commands, see [CONTRIBUTING.md](../../CONTRIBUTING.md#character-network).
+For the retraining commands, see [tools/glyphs/README.md](../../tools/glyphs/README.md).
 
 ## The scene behind the crab
 
