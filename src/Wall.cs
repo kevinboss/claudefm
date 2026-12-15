@@ -127,14 +127,18 @@ sealed class Dissolve : ITransition
 
 sealed class Fade : ITransition
 {
-    public const int DefaultBackground = 0x1C1C1C,
-        DefaultForeground = 0xCCCCCC;
+    public const int DefaultForeground = 0xCCCCCC;
 
     readonly float[] _charAt;
+    readonly int _background;
 
-    /// <summary>Gives each of <paramref name="cells"/> cells a random time within <paramref name="seconds"/> to take over the character of the new wall.</summary>
-    public Fade(int cells, double seconds, Random rng)
+    /// <summary>
+    /// Gives each of <paramref name="cells"/> cells a random time within <paramref name="seconds"/> to take over the
+    /// character of the new wall, and mixes a plain background as <paramref name="background"/>.
+    /// </summary>
+    public Fade(int cells, double seconds, Random rng, int background)
     {
+        _background = background;
         _charAt = new float[cells];
         for (int i = 0; i < cells; i++)
             _charAt[i] = (float)(rng.NextDouble() * seconds);
@@ -147,8 +151,8 @@ sealed class Fade : ITransition
     /// Writes into <paramref name="output"/> the cells of <paramref name="from"/> and <paramref name="to"/> mixed
     /// for <paramref name="elapsed"/> seconds: the background and the character colour of every cell move together
     /// from the colours of <paramref name="from"/> to those of <paramref name="to"/>, slowly at the start and the end
-    /// and fastest halfway, and each cell changes its character at a random time. A plain background counts as
-    /// <see cref="DefaultBackground"/> while it is mixed. At zero seconds the output is <paramref name="from"/> and
+    /// and fastest halfway, and each cell changes its character at a random time. A plain background counts as the
+    /// background given to the constructor while it is mixed. At zero seconds the output is <paramref name="from"/> and
     /// at the end <paramref name="to"/> as it is. Returns true at the end.
     /// </summary>
     public bool Compose(CellFrame from, CellFrame to, double elapsed, CellFrame output)
@@ -172,8 +176,8 @@ sealed class Fade : ITransition
                 t
             );
             output.Bg[i] = Wall.Mix(
-                Resolve(from.Bg[i], DefaultBackground),
-                Resolve(to.Bg[i], DefaultBackground),
+                Resolve(from.Bg[i], _background),
+                Resolve(to.Bg[i], _background),
                 t
             );
         }
@@ -357,7 +361,7 @@ sealed class Stage
         (_from, _shown) = (from, to);
         _dissolve =
             IsWall(from) && IsWall(to)
-                ? new Fade(_composed.Chars.Length, seconds, _rng)
+                ? new Fade(_composed.Chars.Length, seconds, _rng, _screen.Background)
                 : new Dissolve(_composed.Chars.Length, seconds, _rng);
         _dissolveStart = now;
         _nextTick = now;

@@ -173,6 +173,24 @@ static class Player
                     ShowVideo();
                     continue;
                 }
+                if (escape == 3)
+                {
+                    if (c == '\a')
+                        escape = 0;
+                    else if (c == '\x1b')
+                        escape = 4;
+                    continue;
+                }
+                if (escape == 4)
+                {
+                    escape = c == '\\' ? 0 : 3;
+                    continue;
+                }
+                if (c == ']' && (escape == 1 || (key.Modifiers & ConsoleModifiers.Alt) != 0))
+                {
+                    escape = 3;
+                    continue;
+                }
                 if (c == '\x1b' || key.Key == ConsoleKey.Escape)
                 {
                     escape = 1;

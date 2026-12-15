@@ -75,8 +75,10 @@ The change between the light and dark walls uses `Fade` instead, because a disso
 At the wall's 15 frames a second, the screen's brightness then changes by only a few levels per frame.
 Letting each cell fade its colour at its own moment shows as visible noise on the flat wall.
 
-claudefm cannot find out the terminal's background colour, so `Fade` blends towards a dark grey.
-On a terminal with a very different background, the fade to or from the dark wall ends with a small jump.
+At startup, `TerminalRenderer` asks the terminal for its background colour (OSC 11) and waits up to 300 ms for the answer, before the key loop starts reading.
+`Fade` blends towards that colour, so the fade to the dark wall ends exactly where zen mode starts.
+A terminal that does not answer gets black, which is close to most dark themes.
+The key loop skips an answer that arrives too late, so its letters do not count as keys.
 
 ## Resizing
 

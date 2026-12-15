@@ -69,7 +69,79 @@ public sealed class TerminalRenderer : IDisposable
         Console.OutputEncoding = Encoding.UTF8;
         Emit("\x1b[?1049h\x1b[?25l\x1b[?1004h\x1b[2J");
         Flush();
+        Background = ReadBackground();
         UpdateSize();
+    }
+
+    /// <summary>The terminal's own background colour as 0xRRGGBB, or black when the terminal does not answer.</summary>
+    public int Background { get; }
+
+    const int QueryMs = 300;
+
+    /// <summary>
+    /// Asks the terminal for its background colour (OSC 11) and reads the answer from the input for up to
+    /// <see cref="QueryMs"/> milliseconds, before the key loop starts reading. Returns black without an answer.
+    /// </summary>
+    static int ReadBackground()
+    {
+        if (Console.IsInputRedirected || Console.IsOutputRedirected)
+            return 0;
+        uint? mode = OperatingSystem.IsWindows()
+            ? WindowsConsole.EnableVirtualTerminalInput()
+            : null;
+        try
+        {
+            _ = Console.KeyAvailable;
+            Console.Out.Write("\x1b]11;?\x1b\\");
+            Console.Out.Flush();
+            var reply = new StringBuilder();
+            long end = Stopwatch.GetTimestamp() + Stopwatch.Frequency * QueryMs / 1000;
+            while (Stopwatch.GetTimestamp() < end)
+            {
+                if (!Console.KeyAvailable)
+                {
+                    Thread.Sleep(5);
+                    continue;
+                }
+                var key = Console.ReadKey(intercept: true);
+                if ((key.Modifiers & ConsoleModifiers.Alt) != 0)
+                    reply.Append('\x1b');
+                reply.Append(key.KeyChar);
+                if (key.KeyChar == '\a' || reply.ToString().EndsWith("\x1b\\"))
+                    break;
+            }
+            return ParseColour(reply.ToString()) ?? 0;
+        }
+        catch (InvalidOperationException)
+        {
+            return 0;
+        }
+        finally
+        {
+            if (mode is { } m)
+                WindowsConsole.RestoreInput(m);
+        }
+    }
+
+    /// <summary>
+    /// Reads the colour in an OSC 11 answer such as <c>ESC ] 11 ; rgb:1c1c/1c1c/1c1c ESC \</c>, with 1 to 4 hex digits
+    /// per channel. Returns 0xRRGGBB, or null when <paramref name="reply"/> holds no colour.
+    /// </summary>
+    internal static int? ParseColour(string reply)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(
+            reply,
+            @"rgb:([0-9a-fA-F]{1,4})/([0-9a-fA-F]{1,4})/([0-9a-fA-F]{1,4})"
+        );
+        if (!m.Success)
+            return null;
+        int Channel(int g)
+        {
+            string hex = m.Groups[g].Value;
+            int max = (1 << (4 * hex.Length)) - 1;
+            return (int)Math.Round(Convert.ToInt32(hex, 16) * 255.0 / max);
+        }
+        return Channel(1) << 16 | Channel(2) << 8 | Channel(3);
     }
 
     /// <summary>Reads the terminal's size; a change redraws everything with the next frame.</summary>
@@ -584,4 +656,20 @@ static class WindowsConsole
         if (GetConsoleMode(h, out var mode))
             SetConsoleMode(h, mode | 0x0004);
     }
+
+    /// <summary>
+    /// Turns on virtual terminal input for the Windows console so answers to queries arrive as input. Returns the
+    /// previous mode, or null when the mode cannot be read.
+    /// </summary>
+    public static uint? EnableVirtualTerminalInput()
+    {
+        var h = GetStdHandle(-10);
+        if (!GetConsoleMode(h, out var mode))
+            return null;
+        SetConsoleMode(h, mode | 0x0200);
+        return mode;
+    }
+
+    /// <summary>Sets the Windows console input back to <paramref name="mode"/>.</summary>
+    public static void RestoreInput(uint mode) => SetConsoleMode(GetStdHandle(-10), mode);
 }
