@@ -20,6 +20,14 @@ A local file plays once and exits when its sound ends.
 With any input other than Claude FM, the box never shows a track title, and the framing may crop other video oddly.
 See [The box in the corner](usage.md#the-box-in-the-corner).
 
+## How to play when YouTube blocks your network
+
+When claudefm stops with `YouTube is blocking requests from this network for now`, try one of these:
+
+1. Wait and start claudefm again later.
+   Don't restart it over and over: more requests from the same address can keep the block in place.
+2. Play from another network, such as a phone hotspot, or disconnect the VPN.
+
 ## How to run claudefm over SSH
 
 Install claudefm on the remote machine and start it with `ssh -t`, which gives it a terminal:

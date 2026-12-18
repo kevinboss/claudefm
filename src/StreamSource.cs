@@ -1,10 +1,21 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using YoutubeExplode;
+using YoutubeExplode.Exceptions;
+using YoutubeExplode.Videos;
 
 namespace ClaudeFm;
 
-public sealed record MediaUrls(string VideoUrl, string? AudioUrl, string Title);
+public sealed record MediaUrls(string VideoUrl, string? AudioUrl);
+
+/// <summary>
+/// Thrown when YouTube refuses to return the stream without a sign-in to confirm the user is not a bot.
+/// </summary>
+public sealed class BotCheckException()
+    : Exception(
+        "YouTube is blocking requests from this network for now (\"Sign in to confirm you're not a bot\"). "
+            + "Try again later or from another network."
+    );
 
 public static partial class StreamSource
 {
@@ -13,11 +24,11 @@ public static partial class StreamSource
     static readonly HttpClient Http = new();
 
     /// <summary>
-    /// Resolves the input to the URLs to play and a title. For a YouTube video id or URL it fetches the live stream's
-    /// HLS master playlist. That playlist, and any other input ending in .m3u8, is read as a master playlist: the
-    /// video variant and the audio rendition are picked with <see cref="PickVariant"/>, and a playlist without
-    /// variants is played as it is. Any other input, such as a local media file or a plain http URL, is passed
-    /// through unchanged with its file name as the title.
+    /// Resolves the input to the URLs to play. For a YouTube video id or URL it fetches the live stream's HLS master
+    /// playlist, and throws <see cref="BotCheckException"/> when YouTube asks for a sign-in instead. That playlist,
+    /// and any other input ending in .m3u8, is read as a master playlist: the video variant and the audio rendition
+    /// are picked with <see cref="PickVariant"/>, and a playlist without variants is played as it is. Any other
+    /// input, such as a local media file or a plain http URL, is passed through unchanged.
     /// </summary>
     public static async Task<MediaUrls> ResolveAsync(
         string input,
@@ -30,21 +41,28 @@ public static partial class StreamSource
             || !(IsYouTubeId(input) || input.Contains("youtube.com") || input.Contains("youtu.be"))
         )
         {
-            var name = Path.GetFileName(input.Split('?')[0]);
             if (!input.Split('?')[0].EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase))
-                return new MediaUrls(input, null, name);
-            return await FromMasterAsync(input, name, targetHeight, ct);
+                return new MediaUrls(input, null);
+            return await FromMasterAsync(input, targetHeight, ct);
         }
 
-        var yt = new YoutubeClient();
-        var video = await yt.Videos.GetAsync(input, ct);
-        var master = await yt.Videos.Streams.GetHttpLiveStreamUrlAsync(video.Id, ct);
-        return await FromMasterAsync(master, video.Title, targetHeight, ct);
+        string master;
+        try
+        {
+            master = await new YoutubeClient().Videos.Streams.GetHttpLiveStreamUrlAsync(
+                VideoId.Parse(input),
+                ct
+            );
+        }
+        catch (VideoUnavailableException e) when (e.Message.Contains("not a bot"))
+        {
+            throw new BotCheckException();
+        }
+        return await FromMasterAsync(master, targetHeight, ct);
     }
 
     static async Task<MediaUrls> FromMasterAsync(
         string master,
-        string title,
         int targetHeight,
         CancellationToken ct
     )
@@ -55,7 +73,7 @@ public static partial class StreamSource
             : await Http.GetStringAsync(master, ct);
         var baseUri = isFile ? new Uri(Path.GetFullPath(master)) : new Uri(master);
         var (videoUrl, audioUrl) = PickVariant(text, baseUri, targetHeight);
-        return new MediaUrls(Local(videoUrl) ?? master, Local(audioUrl), title);
+        return new MediaUrls(Local(videoUrl) ?? master, Local(audioUrl));
 
         static string? Local(string? u) =>
             u != null && u.StartsWith("file://") ? new Uri(u).LocalPath : u;
