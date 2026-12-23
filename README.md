@@ -5,7 +5,7 @@
 <h1 align="center">claudefm</h1>
 
 <p align="center">
-  Play the Claude FM live stream in the terminal, with the video drawn as coloured characters.
+  Play the Claude FM lofi music stream in your terminal, with the video drawn as coloured pixel art.
 </p>
 
 <p align="center">
@@ -28,8 +28,8 @@
   <img src="docs/claudefm-demo.gif" alt="claudefm demo">
 </p>
 
-A pixel-art re-rendering of the Claude FM stream.
-claudefm reads the live stream and converts it into pixel art rendered in your terminal.
+A terminal CLI player for the Claude FM lofi stream.
+claudefm reads the live YouTube stream and converts each frame into coloured ASCII and ANSI pixel art in your terminal.
 
 ## Install
 
