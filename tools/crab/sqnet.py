@@ -3,6 +3,7 @@
 
 Usage: sqnet.py DATA_DIR OUT.pt [--width 32] [--layers 4] [--s 8] [--prev] [--steps N] [--hold-out]
                 [--teacher T.pt] [--extra GLOB] [--neutral W] [--smooth W] [--thin W] [--ring]
+                [--shard-gb GB] [--shard-steps N]
 
 The network reads the stream resampled at S x S points per square of the crab's pixel grid and gives, per square, an
 object logit and an RGB colour. A strided convolution turns each square's points into features; 3 x 3 convolutions
@@ -14,12 +15,17 @@ the first 80% of every clip's frames only. With --teacher it trains on the outpu
 reference (distillation). --neutral weighs the object cross-entropy of colourless object squares (fishing line, stick)
 W times. --smooth adds W times the mean colour difference between neighbouring object squares of the same reference
 colour to the loss. --thin weighs the object cross-entropy of the squares of thin parts (see thin_squares()) W times,
-and with --ring also that of the squares next to them that are not object.
+and with --ring also that of the squares next to them that are not object. --shard-gb caps the GPU memory used for
+training frames (default 4 GB, or 0 to load all frames at once) by keeping one mixed shard on the GPU at a time. The
+script memory-maps uncompressed .npz files on disk and loads a new shard across all clips every --shard-steps steps
+(default 2000).
 """
 import argparse
 import glob
 import os
+import struct
 import time
+import zipfile
 
 import numpy as np
 import torch
@@ -81,24 +87,87 @@ def to_input(pic, s):
     return F.avg_pool2d(x, STORED // s) if s != STORED else x
 
 
-class Data:
-    """Clips of squares.py data on the GPU."""
+def open_npy(zf, path, name):
+    """Memory-maps a stored .npy member of an uncompressed .npz archive, or loads it if compressed."""
+    info = zf.getinfo(f'{name}.npy')
+    if info.compress_type != zipfile.ZIP_STORED:
+        with zf.open(info) as f:
+            return np.lib.format.read_array(f)
+    with open(path, 'rb') as raw:
+        raw.seek(info.header_offset + 26)
+        name_len, extra_len = struct.unpack('<HH', raw.read(4))
+        raw.seek(info.header_offset + 30 + name_len + extra_len)
+        v = np.lib.format.read_magic(raw)
+        if v == (1, 0):
+            shape, fortran, dtype = np.lib.format.read_array_header_1_0(raw)
+        elif v == (2, 0):
+            shape, fortran, dtype = np.lib.format.read_array_header_2_0(raw)
+        else:
+            shape, fortran, dtype = np.lib.format.read_array_header_3_0(raw)
+        offset = raw.tell()
+    return np.memmap(path, dtype=dtype, mode='r', offset=offset, shape=shape, order='F' if fortran else 'C')
 
-    def __init__(self, paths, dev, hold_out=False):
-        """Loads the clips; with hold_out only the first 80% of each clip's frames count for training."""
-        self.pic, self.t, self.pt, self.pick = [], [], [], []
+
+class Data:
+    """Clips of squares.py data, kept on the GPU in mixed shards capped at shard_gb."""
+
+    def __init__(self, paths, dev, hold_out=False, shard_gb=4.0, seed=0):
+        """Maps the clips on disk and loads the first mixed shard onto the GPU. With hold_out, only the first 80% of
+        each clip's frames count for training."""
+        self.clips, self.all_pick = [], []
+        self.gen = torch.Generator().manual_seed(seed)
+        self.order, self.cursor = [], 0
         for i, path in enumerate(paths):
-            d = np.load(path)
-            pal = d['palette'].astype(np.float32) / 255
-            n = len(d['frame'])
-            self.pic.append(torch.from_numpy(d['pic']).to(dev))
-            for name, key in (('t', 'lab'), ('pt', 'prev')):
-                lab = d[key].astype(np.int64)
-                rgb = np.where((lab >= 0)[..., None], pal[np.maximum(lab, 0)], 0)
-                arr = np.concatenate([(lab >= 0)[..., None], rgb], -1).astype(np.float32)
-                getattr(self, name).append(torch.from_numpy(arr).permute(0, 3, 1, 2).contiguous().to(dev))
-            last = int(n * 0.8) if hold_out else n
-            self.pick += [(i, k) for k in range(last)]
+            with zipfile.ZipFile(path) as zf:
+                pic = open_npy(zf, path, 'pic')
+                lab = open_npy(zf, path, 'lab')
+                prev = open_npy(zf, path, 'prev')
+                pal = np.array(open_npy(zf, path, 'palette'), dtype=np.float32) / 255
+            self.clips.append((pic, lab, prev, pal))
+            last = int(len(pic) * 0.8) if hold_out else len(pic)
+            self.all_pick += [(i, k) for k in range(last)]
+        h_px, w_px, c = self.clips[0][0].shape[1:]
+        h_sq, w_sq = self.clips[0][1].shape[1:]
+        frame_bytes = h_px * w_px * c + 2 * 4 * h_sq * w_sq * 4
+        total = len(self.all_pick)
+        self.shard_size = total if shard_gb <= 0 else max(1, min(total, int(shard_gb * (1024 ** 3) // frame_bytes)))
+        self.sharded = self.shard_size < total
+        self.pic = torch.empty((self.shard_size, h_px, w_px, c), dtype=torch.uint8, device=dev)
+        self.t = torch.empty((self.shard_size, 4, h_sq, w_sq), dtype=torch.float32, device=dev)
+        self.pt = torch.empty((self.shard_size, 4, h_sq, w_sq), dtype=torch.float32, device=dev)
+        self.count = 0
+        self.load_shard()
+
+    def load_shard(self):
+        """Loads the next mixed shard of frames from all clips onto the GPU."""
+        need = self.shard_size
+        picked = []
+        while need > 0:
+            if self.cursor >= len(self.order):
+                self.order = torch.randperm(len(self.all_pick), generator=self.gen).tolist()
+                self.cursor = 0
+            take = min(need, len(self.order) - self.cursor)
+            picked.extend(self.all_pick[j] for j in self.order[self.cursor:self.cursor + take])
+            self.cursor += take
+            need -= take
+        by_clip = {}
+        for ci, fi in picked:
+            by_clip.setdefault(ci, []).append(fi)
+        pos = 0
+        for ci, frames in by_clip.items():
+            frames.sort()
+            pic_mm, lab_mm, prev_mm, pal = self.clips[ci]
+            for s in range(0, len(frames), 512):
+                idx = np.array(frames[s:s + 512], dtype=np.int64)
+                k = len(idx)
+                self.pic[pos:pos + k].copy_(torch.from_numpy(np.ascontiguousarray(pic_mm[idx])))
+                for buf, mm in ((self.t, lab_mm), (self.pt, prev_mm)):
+                    lab = mm[idx].astype(np.int64)
+                    rgb = np.where((lab >= 0)[..., None], pal[np.maximum(lab, 0)], 0)
+                    arr = np.concatenate([(lab >= 0)[..., None], rgb], -1).astype(np.float32)
+                    buf[pos:pos + k].copy_(torch.from_numpy(arr).permute(0, 3, 1, 2))
+                pos += k
+        self.count = pos
 
 
 def noisy_prev(t, gen):
@@ -127,16 +196,16 @@ def batch(data, size, crop, gen, dev):
     """Draws random crops of crop squares with a shift of up to one stored point, mirrored half the time, with a
     random gain per channel. Returns pictures at the stored points per square, previous-frame targets and targets."""
     h, w = crop
+    H, W = data.t.shape[2:]
     pics, prevs, tgts = [], [], []
     for _ in range(size):
-        i, k = data.pick[torch.randint(len(data.pick), (1,), generator=gen).item()]
-        H, W = data.t[i].shape[2:]
+        k = torch.randint(data.count, (1,), generator=gen).item()
         y0 = torch.randint(1, H - h, (1,), generator=gen).item()
         x0 = torch.randint(1, W - w, (1,), generator=gen).item()
         dy, dx = torch.randint(-1, 2, (2,), generator=gen).tolist()
-        pics.append(data.pic[i][k, y0 * STORED + dy:(y0 + h) * STORED + dy, x0 * STORED + dx:(x0 + w) * STORED + dx])
-        tgts.append(data.t[i][k, :, y0:y0 + h, x0:x0 + w])
-        prevs.append(data.pt[i][k, :, y0:y0 + h, x0:x0 + w])
+        pics.append(data.pic[k, y0 * STORED + dy:(y0 + h) * STORED + dy, x0 * STORED + dx:(x0 + w) * STORED + dx])
+        tgts.append(data.t[k, :, y0:y0 + h, x0:x0 + w])
+        prevs.append(data.pt[k, :, y0:y0 + h, x0:x0 + w])
     pic = to_input(torch.stack(pics), STORED)
     tgt, prev = torch.stack(tgts), torch.stack(prevs)
     flip = (torch.rand(size, generator=gen) < 0.5).to(dev)
@@ -225,6 +294,8 @@ def main():
     ap.add_argument('--smooth', type=float, default=0.0)
     ap.add_argument('--thin', type=float, default=1.0)
     ap.add_argument('--ring', action='store_true')
+    ap.add_argument('--shard-gb', type=float, default=4.0)
+    ap.add_argument('--shard-steps', type=int, default=2000)
     a = ap.parse_args()
     dev = 'cuda:0'
     torch.manual_seed(a.seed)
@@ -232,7 +303,9 @@ def main():
     paths = [f'{a.data}/{c}.npz' for c in CLIPS]
     if a.extra:
         paths += sorted(glob.glob(a.extra))
-    data = Data(paths, dev, a.hold_out)
+    data = Data(paths, dev, a.hold_out, a.shard_gb, a.seed)
+    where = f'shard {data.shard_size}, reload every {a.shard_steps} steps' if data.sharded else 'all on GPU'
+    print(f'{len(data.all_pick)} frames across {len(paths)} clips ({where})', flush=True)
     teacher = load_net(a.teacher, dev) if a.teacher else None
     net = SqNet(a.width, a.layers, a.s, a.prev, a.stem).to(dev)
     print(f'{net.macs_per_square()} multiply-adds per square', flush=True)
@@ -241,6 +314,8 @@ def main():
     t0 = time.time()
     run = 0.0
     for step in range(a.steps):
+        if data.sharded and step > 0 and step % a.shard_steps == 0:
+            data.load_shard()
         net.train()
         pic, prev, tgt = batch(data, 32, (24, 40), gen, dev)
         if teacher is not None:
