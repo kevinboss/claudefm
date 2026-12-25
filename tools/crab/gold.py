@@ -542,6 +542,21 @@ def enclosed(coloured, loose):
     return holes & loose
 
 
+def enclosed_dark(obj, flat, med, max_size=6, max_luma=48):
+    """Returns small solid dark holes enclosed by obj, such as eyes on dark backgrounds."""
+    holes = ndimage.binary_fill_holes(obj) & ~obj
+    if not holes.any():
+        return holes
+    lbl, n = ndimage.label(holes)
+    out = np.zeros_like(holes)
+    dark = flat & (luma(med) < max_luma)
+    for k in range(1, n + 1):
+        part = lbl == k
+        if part.sum() <= max_size and dark[part].all():
+            out |= part
+    return out
+
+
 def find_twins(sure, seg, near=2, slack=0.03, share=0.8):
     """Returns, for every frame, the other frames of its pitch segment that show the same pose: on the cells within
     near squares of the frame's object, at least share of its sure cells are sure there too and at most slack of those
@@ -755,6 +770,7 @@ def process(clip_path):
             obj = reach(obj | across_gap(obj, loose, follows), cand, REACH)
         if "lines" in prm:
             obj = obj | light_lines(d, obj, *prm["lines"])
+        obj = obj | enclosed_dark(obj, d["flat"], d["med"])
         d["obj"] = obj
 
     samples = np.concatenate([d["med"][d["obj"] & (d["rng"] < FLAT / 3) & d["persist"]] for d in cells if d["obj"].any()])

@@ -59,7 +59,7 @@ Training and evaluation scripts (`sqnet.py`, `evalsq.py`, `render_sq.py`) requir
    python3 tools/crab/squares.py CLIPS/runs CLIPS/crab/runs DATA/runs
    ```
 
-2. Train the network on the fifteen test clips and any extra run clips in `DATA/runs/`.
+2. Train the network on the sixteen test clips and any extra run clips in `DATA/runs/`.
    `--thin 2` weights thin parts double, `--ring` also weights the background squares next to them double, and `--smooth 3` penalises colour noise across flat areas:
 
    ```bash

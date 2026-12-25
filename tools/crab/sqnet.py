@@ -10,7 +10,7 @@ object logit and an RGB colour. A strided convolution turns each square's points
 over squares then let every square see its neighbours (one square more per layer). With --prev it also reads the
 previous frame's decision per square (object, RGB), trained on the reference two frames earlier with noise.
 
-It trains on the fifteen clips in DATA_DIR and on the data files the pattern --extra matches. With --hold-out it uses
+It trains on the sixteen clips in DATA_DIR and on the data files the pattern --extra matches. With --hold-out it uses
 the first 80% of every clip's frames only. With --teacher it trains on the outputs of another network instead of the
 reference (distillation). --neutral weighs the object cross-entropy of colourless object squares (fishing line, stick)
 W times. --smooth adds W times the mean colour difference between neighbouring object squares of the same reference
@@ -33,7 +33,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 CLIPS = ['binoculars', 'boat-fishing', 'boat-rowing', 'cabin', 'camera', 'campfire', 'cycling', 'glasses-walk',
-         'hat-walk', 'plane-night', 'reading', 'skiing', 'snow-globe', 'snow-walk', 'snowboard']
+         'hat-walk', 'ice-skating', 'plane-night', 'reading', 'skiing', 'snow-globe', 'snow-walk', 'snowboard']
 STORED = 8
 
 
