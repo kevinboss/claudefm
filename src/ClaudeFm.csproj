@@ -19,19 +19,63 @@
   <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
-    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <DebugType>none</DebugType>
     <FFmpegDir>$(MSBuildThisFileDirectory)../native/$(RuntimeIdentifier)/ffmpeg</FFmpegDir>
   </PropertyGroup>
 
-  <ItemGroup Condition="'$(RuntimeIdentifier)' != ''">
-    <Content
-      Include="$(FFmpegDir)/*"
-      Link="ffmpeg/%(Filename)%(Extension)"
-      CopyToPublishDirectory="PreserveNewest"
+  <UsingTask
+    TaskName="AddNativeDeps"
+    TaskFactory="RoslynCodeTaskFactory"
+    AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll"
+  >
+    <ParameterGroup>
+      <DepsFile ParameterType="System.String" Required="true" />
+      <AssemblyName ParameterType="System.String" Required="true" />
+      <NativeFiles ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Linq" />
+      <Using Namespace="System.Text.RegularExpressions" />
+      <Code Type="Fragment" Language="cs">
+        <![CDATA[
+        var text = File.ReadAllText(DepsFile);
+        if (text.IndexOf("\"ffmpeg/", StringComparison.Ordinal) >= 0)
+            return true;
+        var entries = string.Join(",\n", NativeFiles.Select(f => $"          \"ffmpeg/{Path.GetFileName(f.ItemSpec)}\": {{ \"localPath\": \"ffmpeg/{Path.GetFileName(f.ItemSpec)}\" }}"));
+        var pattern = $@"(""runtime"": \{{\s*""{Regex.Escape(AssemblyName)}\.dll"": \{{\}}\s*\}})";
+        var updated = Regex.Replace(text, pattern, $"$1,\n        \"native\": {{\n{entries}\n        }}", RegexOptions.None);
+        if (updated == text)
+            throw new InvalidOperationException($"Could not find runtime entry for {AssemblyName}.dll in {DepsFile}");
+        File.WriteAllText(DepsFile, updated);
+        ]]>
+      </Code>
+    </Task>
+  </UsingTask>
+
+  <Target
+    Name="BundleFFmpeg"
+    AfterTargets="GeneratePublishDependencyFile"
+    BeforeTargets="_ComputeFilesToBundle"
+    Condition="'$(RuntimeIdentifier)' != ''"
+  >
+    <ItemGroup>
+      <_FFmpegLib Include="$(FFmpegDir)/*" />
+      <ResolvedFileToPublish
+        Include="@(_FFmpegLib)"
+        RelativePath="ffmpeg/%(Filename)%(Extension)"
+        CopyToPublishDirectory="PreserveNewest"
+        AssetType="native"
+      />
+    </ItemGroup>
+    <AddNativeDeps
+      DepsFile="$(IntermediateOutputPath)$(ProjectDepsFileName)"
+      AssemblyName="$(AssemblyName)"
+      NativeFiles="@(_FFmpegLib)"
     />
-  </ItemGroup>
+  </Target>
 
   <Target
     Name="CheckFFmpeg"
