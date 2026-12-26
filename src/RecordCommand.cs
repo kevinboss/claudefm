@@ -47,7 +47,10 @@ sealed class RecordCommand : AsyncCommand<RecordCommand.Settings>
         }
         catch (Exception e)
         {
-            await Console.Error.WriteLineAsync($"Could not record: {e.Message}");
+            await Console.Error.WriteLineAsync(
+                $"Could not record: {e.Message}",
+                CancellationToken.None
+            );
             return 1;
         }
     }

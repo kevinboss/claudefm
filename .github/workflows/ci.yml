@@ -51,7 +51,7 @@ jobs:
         shell: bash
         run: |
           dotnet build tests/ClaudeFm.Tests -c Release --nologo
-          out=tests/ClaudeFm.Tests/bin/Release/net10.0
+          out=tests/ClaudeFm.Tests/bin/Release/net11.0
           rm -rf "$out/ffmpeg"
           cp -r "native/${{ matrix.target }}/ffmpeg" "$out/ffmpeg"
           dotnet test tests/ClaudeFm.Tests -c Release --no-build --nologo
