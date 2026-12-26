@@ -76,4 +76,49 @@ public class SceneRecallTests
         recall.Apply(Picture(x => Scenery(x + 4)), Hidden(24, 40), fill, W, H, null);
         Assert.All(fill, b => Assert.Equal(0, b));
     }
+
+    [Fact]
+    public void KeepsRememberedSceneryWhenTheViewSlides()
+    {
+        const int cols = W / AsciiAnalyzer.SamplesX,
+            rows = 2,
+            h = rows * AsciiAnalyzer.SamplesY,
+            dx = 2,
+            dy = 1;
+        var spec = new FrameSpec(cols, rows, cols, rows, 0, 0);
+        byte[] Frame(int shiftX, int shiftY)
+        {
+            var rgb = new byte[W * h * 3];
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < W; x++)
+            {
+                int p = (y * W + x) * 3;
+                byte v = Scenery(x + shiftX + (y + shiftY) * 5);
+                rgb[p] = rgb[p + 1] = rgb[p + 2] = v;
+            }
+            return rgb;
+        }
+        var hidden = new bool[W * h];
+        for (int y = 0; y < AsciiAnalyzer.SamplesY; y++)
+        for (int x = 24; x < 40; x++)
+            hidden[y * W + x] = true;
+
+        var recall = new SceneRecall();
+        recall.Apply(Frame(0, 0), null, null, W, h, null);
+        recall.Shift(spec, dx, dy);
+        var fill = new byte[W * h * 3];
+        recall.Apply(
+            Frame(dx * AsciiAnalyzer.SamplesX, dy * AsciiAnalyzer.SamplesY),
+            hidden,
+            fill,
+            W,
+            h,
+            null
+        );
+        for (int x = 24; x < 40; x++)
+            Assert.Equal(
+                Scenery(x + dx * AsciiAnalyzer.SamplesX + dy * AsciiAnalyzer.SamplesY * 5),
+                fill[x * 3]
+            );
+    }
 }

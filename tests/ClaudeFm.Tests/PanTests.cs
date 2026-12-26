@@ -132,4 +132,88 @@ public class PanTests
         Assert.InRange(fx, 0, 2);
         Assert.InRange(fy, 0, 2);
     }
+
+    static byte[] SearchFrame(int cx, int cy)
+    {
+        var rgb = new byte[CrabTracker.SearchWidth * CrabTracker.SearchHeight * 3];
+        for (int y = cy - 3; y < cy + 3; y++)
+        for (int x = cx - 3; x < cx + 3; x++)
+        {
+            int i = (y * CrabTracker.SearchWidth + x) * 3;
+            rgb[i] = 217;
+            rgb[i + 1] = 119;
+            rgb[i + 2] = 87;
+        }
+        return rgb;
+    }
+
+    [Fact]
+    public void GlidesToRecentreAModestMoveInWholeCells()
+    {
+        const double columnPx = 6;
+        var tracker = new CrabTracker();
+        tracker.Update(SearchFrame(160, 90));
+        var (x0, _, w, _, fx0, _) = tracker.Crop(1920, 1080, 120, 34, 2, 1 / 15.0, columnPx);
+        double start = x0 + fx0;
+
+        tracker.Update(SearchFrame(168, 90));
+        double prev = start;
+        int steps = 0;
+        for (int i = 0; i < 75; i++)
+        {
+            var (x, _, _, _, fx, _) = tracker.Crop(1920, 1080, 120, 34, 2, 1 / 15.0, columnPx);
+            double now = x + fx;
+            if (i == 0)
+                Assert.True(now - start < 2 * columnPx);
+            Assert.True(now >= prev);
+            Assert.True(now <= start + 8 * columnPx);
+            double deltaCells = (now - prev) / columnPx;
+            Assert.Equal(Math.Round(deltaCells), deltaCells, 6);
+            if (now > prev)
+                steps++;
+            prev = now;
+        }
+        Assert.Equal(start + 8 * columnPx, prev, 6);
+        Assert.True(steps >= 4);
+    }
+
+    [Fact]
+    public void HoldsTheCurrentCellAgainstSubCellJitter()
+    {
+        const double columnPx = 12;
+        var tracker = new CrabTracker();
+        tracker.Update(SearchFrame(160, 90));
+        var (x0, _, _, _, fx0, _) = tracker.Crop(1920, 1080, 120, 34, 2, 1 / 15.0, columnPx);
+        double start = x0 + fx0;
+
+        for (int i = 0; i < 20; i++)
+        {
+            tracker.Update(SearchFrame(i % 2 == 0 ? 161 : 160, 90));
+            var (x, _, _, _, fx, _) = tracker.Crop(1920, 1080, 120, 34, 2, 1 / 15.0, columnPx);
+            Assert.Equal(start, x + fx, 6);
+        }
+    }
+
+    [Fact]
+    public void FollowsFasterWhenTheCrabIsFurtherFromCentre()
+    {
+        const double columnPx = 6;
+
+        double FirstFrameFraction(int offsetSearchPx)
+        {
+            var tracker = new CrabTracker();
+            tracker.Update(SearchFrame(160, 90));
+            var (x0, _, _, _, fx0, _) = tracker.Crop(1920, 1080, 120, 34, 2, 1 / 15.0, columnPx);
+            double start = x0 + fx0;
+
+            tracker.Update(SearchFrame(160 + offsetSearchPx, 90));
+            var (x1, _, _, _, fx1, _) = tracker.Crop(1920, 1080, 120, 34, 2, 1 / 15.0, columnPx);
+            double distance = offsetSearchPx * (1920.0 / CrabTracker.SearchWidth);
+            return (x1 + fx1 - start) / distance;
+        }
+
+        double near = FirstFrameFraction(12);
+        double far = FirstFrameFraction(40);
+        Assert.True(far > near * 2);
+    }
 }

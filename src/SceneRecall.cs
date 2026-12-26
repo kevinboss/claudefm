@@ -24,11 +24,56 @@ sealed class SceneRecall
         _h;
     bool _has;
 
-    /// <summary>Forgets the remembered scenery, after a cut or when the view moves.</summary>
+    /// <summary>Forgets the remembered scenery, after a cut or when the view jumps.</summary>
     public void Reset()
     {
         _has = false;
         Array.Clear(_valid);
+    }
+
+    /// <summary>
+    /// Moves the previous frame and remembered scenery of the picture part of <paramref name="spec"/> by
+    /// <paramref name="dx"/> cells left and <paramref name="dy"/> cells up. Samples that come into view or lie in
+    /// the edge strips start unremembered and are skipped when lining up the next frame.
+    /// </summary>
+    public void Shift(FrameSpec spec, int dx, int dy)
+    {
+        if (dx == 0 && dy == 0)
+            return;
+        int w = spec.Cols * AsciiAnalyzer.SamplesX,
+            h = spec.Rows * AsciiAnalyzer.SamplesY;
+        if (!_has || _w != w || _h != h)
+            return;
+        (int X, int Y, int W, int H) rect = (
+            spec.OffsetX * AsciiAnalyzer.SamplesX,
+            spec.OffsetY * AsciiAnalyzer.SamplesY,
+            spec.ImageCols * AsciiAnalyzer.SamplesX,
+            spec.ImageRows * AsciiAnalyzer.SamplesY
+        );
+        int sdx = dx * AsciiAnalyzer.SamplesX,
+            sdy = dy * AsciiAnalyzer.SamplesY;
+        CellGrid.Shift(_prev, _w, 3, rect, sdx, sdy, (byte)0);
+        CellGrid.Shift(_mem, _w, 3, rect, sdx, sdy, (byte)0);
+        CellGrid.Shift(_prevHidden, _w, 1, rect, sdx, sdy, true);
+        CellGrid.Shift(_valid, _w, 1, rect, sdx, sdy, false);
+        if (rect.X > 0 || rect.Y > 0 || rect.W < _w || rect.H < _h)
+            for (int y = 0; y < _h; y++)
+            {
+                int row = y * _w;
+                if (y < rect.Y || y >= rect.Y + rect.H)
+                {
+                    Array.Fill(_prevHidden, true, row, _w);
+                    Array.Fill(_valid, false, row, _w);
+                }
+                else
+                {
+                    Array.Fill(_prevHidden, true, row, rect.X);
+                    Array.Fill(_valid, false, row, rect.X);
+                    int right = rect.X + rect.W;
+                    Array.Fill(_prevHidden, true, row + right, _w - right);
+                    Array.Fill(_valid, false, row + right, _w - right);
+                }
+            }
     }
 
     /// <summary>

@@ -102,4 +102,39 @@ public class SceneFillTests
         Assert.Equal('#', Frame(' ', 0.4).Chars[0]);
         Assert.Equal(' ', Frame(' ', 0.6).Chars[0]);
     }
+
+    [Fact]
+    public void MovesRowSpeedsWhenTheViewSlidesVertically()
+    {
+        const int cols = W / AsciiAnalyzer.SamplesX,
+            rows = 2,
+            h = rows * AsciiAnalyzer.SamplesY;
+        var spec = new FrameSpec(cols, rows, cols, rows, 0, 0);
+        var rgb = new byte[W * h * 3];
+        var hidden = new bool[W * h];
+        for (int y = 0; y < h; y++)
+        for (int x = 0; x < W; x++)
+        {
+            int i = y * W + x;
+            rgb[i * 3] = rgb[i * 3 + 1] = rgb[i * 3 + 2] = x < 32 ? (byte)50 : (byte)200;
+            hidden[i] = x >= 24 && x < 40;
+        }
+        var fill = new byte[rgb.Length];
+        var sceneFill = new SceneFill();
+        var offsets = new double[h];
+        double top = 4,
+            bottom = 4;
+        for (int frame = 0; frame < 3; frame++, top += 1, bottom -= 1)
+        {
+            Array.Fill(offsets, top, 0, AsciiAnalyzer.SamplesY);
+            Array.Fill(offsets, bottom, AsciiAnalyzer.SamplesY, AsciiAnalyzer.SamplesY);
+            sceneFill.Fill(rgb, hidden, fill, W, h, offsets, 0, CellPx, 0);
+        }
+        sceneFill.Shift(spec, 1);
+        Array.Fill(offsets, bottom, 0, AsciiAnalyzer.SamplesY);
+        Array.Fill(offsets, 4, AsciiAnalyzer.SamplesY, AsciiAnalyzer.SamplesY);
+        sceneFill.Fill(rgb, hidden, fill, W, h, offsets, 0, CellPx, 0);
+        for (int x = 24; x < 40; x++)
+            Assert.Equal(200, fill[x * 3]);
+    }
 }

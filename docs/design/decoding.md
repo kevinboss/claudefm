@@ -29,9 +29,13 @@ Until it has found the crab, claudefm fits the whole width of the video into a f
 
 ## The part of the picture shown
 
-At this scale the full frame is wider than most terminals, so `CrabTracker` shows only a window around the crab.
-The view stays still while the crab moves a little and follows it once it moves further.
-Following every step would make the whole scene twitch.
+`CrabTracker` shows only a window around the crab when the full frame does not fit in the terminal.
+At this scale the full frame is wider than most terminals.
+
+When showing a window, `CrabTracker` glides the window's centre towards the crab.
+The window moves slowly when the crab is near its centre and faster when the crab is further away, so small moves look unhurried while fast ones stay framed.
+
+`CrabTracker` holds the current cell until the window's centre has moved well past halfway to the next cell, so small jitter in the crab reading does not make the whole scene twitch.
 
 The view always moves in whole cells.
 When it moves, `CellGrid` moves everything remembered about each cell by the same amount, so the scene slides without flickering.

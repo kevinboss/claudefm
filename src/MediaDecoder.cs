@@ -722,30 +722,35 @@ public sealed unsafe class MediaDecoder : IDisposable
                             (double)ox,
                             (double)oy
                         );
+                        int dx = 0,
+                            dy = 0;
                         bool slid =
                             lastSection is var (lastX, lastY, lastW, lastH, lastSpec)
                             && lastW == cw
                             && lastH == ch
                             && lastSpec == spec
                             && Slide(
-                                analyzer,
-                                spec,
                                 (map.Item1 - lastX) * spec.ImageCols / cw,
-                                (map.Item2 - lastY) * spec.ImageRows / ch
+                                (map.Item2 - lastY) * spec.ImageRows / ch,
+                                out dx,
+                                out dy
                             );
-                        if (
-                            !slid
-                            || lastSection is var (movedX, movedY, _, _, _)
-                                && (movedX != map.Item1 || movedY != map.Item2)
-                        )
+                        if (slid)
                         {
+                            if (dx != 0 || dy != 0)
+                            {
+                                analyzer.Shift(spec, dx, dy);
+                                sceneFill.Shift(spec, dy);
+                                sceneRecall.Shift(spec, dx, dy);
+                                fillHold.Reset();
+                            }
+                        }
+                        else
+                        {
+                            analyzer.Forget();
                             sceneFill.Reset();
                             sceneRecall.Reset();
                             fillHold.Reset();
-                        }
-                        if (!slid)
-                        {
-                            analyzer.Forget();
                             drawnAt = (double.NaN, double.NaN, double.NaN, double.NaN);
                         }
                         lastSection = (map.Item1, map.Item2, cw, ch, spec);
@@ -940,16 +945,11 @@ public sealed unsafe class MediaDecoder : IDisposable
         }
     }
 
-    static bool Slide(AsciiAnalyzer analyzer, FrameSpec spec, double cellsX, double cellsY)
+    static bool Slide(double cellsX, double cellsY, out int dx, out int dy)
     {
-        int dx = (int)Math.Round(cellsX),
-            dy = (int)Math.Round(cellsY);
-        if (Math.Abs(cellsX - dx) > 0.01 || Math.Abs(cellsY - dy) > 0.01)
-            return false;
-        if (dx == 0 && dy == 0)
-            return true;
-        analyzer.Shift(spec, dx, dy);
-        return true;
+        dx = (int)Math.Round(cellsX);
+        dy = (int)Math.Round(cellsY);
+        return Math.Abs(cellsX - dx) <= 0.01 && Math.Abs(cellsY - dy) <= 0.01;
     }
 
     static (int X, int Y, int W, int H) PanelBox(

@@ -14,7 +14,7 @@ sealed class FillHold
     bool[] _held = [];
     double[] _read = [];
 
-    /// <summary>Forgets the last frame, after a cut or when the view jumps.</summary>
+    /// <summary>Forgets the last frame, after a cut or when the view moves.</summary>
     public void Reset() => _prev = null;
 
     /// <summary>

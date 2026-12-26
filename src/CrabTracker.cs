@@ -10,20 +10,22 @@ sealed class CrabTracker
 
     const int MinSaturation = 60;
     const int MinPixels = 12;
-    const double Follow = 0.12;
+    const double SlowSmooth = 1.2;
+    const double FastSmooth = 0.2;
+    const double FastOffset = 0.25;
 
     const int FullWidthCols = 240;
 
-    const double DeadZone = 0.15;
+    const double CellHold = 0.75;
 
     const double GridApart = 0.25;
 
     double _cx = 0.5,
         _cy = 0.5;
-    double _tx = double.NaN,
-        _ty,
-        _vx,
+    double _vx = double.NaN,
         _vy;
+    double _snapX = double.NaN,
+        _snapY = double.NaN;
     (double X, double Y)? _grid;
     double _cellW,
         _cellH;
@@ -176,7 +178,10 @@ sealed class CrabTracker
         double perCol = columnPx > 0 ? columnPx : (double)frameW / FullWidthCols;
         var fit = FrameSpec.Fit(cols, rows, cellRatio, (double)frameW / frameH);
         if (fit.ImageCols >= frameW / perCol)
+        {
+            _snapX = _snapY = double.NaN;
             return (0, 0, frameW & ~1, frameH & ~1, 0, 0);
+        }
 
         double w = Math.Min(cols * perCol, frameW);
         double h = Math.Min(rows * cellRatio * perCol, frameH);
@@ -185,36 +190,43 @@ sealed class CrabTracker
         int ih = Math.Clamp((int)Math.Round(h / 2) * 2, 2, frameH & ~1);
         double px = _cx * frameW,
             py = _cy * frameH;
-        if (double.IsNaN(_tx))
+        if (double.IsNaN(_vx))
         {
-            _tx = _vx = px;
-            _ty = _vy = py;
+            _vx = px;
+            _vy = py;
         }
-        if (Math.Abs(px - _tx) > iw * DeadZone)
-            _tx = px;
-        if (Math.Abs(py - _ty) > ih * DeadZone)
-            _ty = py;
-        double follow = 1 - Math.Pow(1 - Follow, seconds * 30);
-        _vx += (_tx - _vx) * follow;
-        _vy += (_ty - _vy) * follow;
+        else if (seconds > 0)
+        {
+            double offset = Math.Max(Math.Abs(px - _vx) / iw, Math.Abs(py - _vy) / ih);
+            double ramp = Math.Clamp(offset / FastOffset, 0, 1);
+            double smooth = SlowSmooth + (FastSmooth - SlowSmooth) * ramp * ramp;
+            double blend = 1 - Math.Exp(-seconds / smooth);
+            _vx += (px - _vx) * blend;
+            _vy += (py - _vy) * blend;
+        }
 
         var shown = FrameSpec.Fit(cols, rows, cellRatio, (double)iw / ih);
         double cellW = (double)iw / shown.ImageCols,
             cellH = (double)ih / shown.ImageRows;
         (_cellW, _cellH) = (cellW, cellH);
         var (gridX, gridY) = _grid ?? (0, 0);
-        double x = Math.Clamp(
-            gridX + Math.Round((_vx - iw / 2.0 - gridX) / cellW) * cellW,
-            0,
-            frameW - iw
-        );
-        double y = Math.Clamp(
-            gridY + Math.Round((_vy - ih / 2.0 - gridY) / cellH) * cellH,
-            0,
-            frameH - ih
-        );
+        double x = Math.Clamp(Snap(_vx - iw / 2.0, gridX, cellW, ref _snapX), 0, frameW - iw);
+        double y = Math.Clamp(Snap(_vy - ih / 2.0, gridY, cellH, ref _snapY), 0, frameH - ih);
         int ex = (int)Math.Floor(x / 2) * 2,
             ey = (int)Math.Floor(y / 2) * 2;
         return (ex, ey, iw, ih, x - ex, y - ey);
+    }
+
+    static double Snap(double target, double grid, double cell, ref double held)
+    {
+        double at = (target - grid) / cell;
+        if (!double.IsNaN(held))
+        {
+            double prev = (held - grid) / cell;
+            if (Math.Abs(prev - Math.Round(prev)) < 1e-6 && Math.Abs(at - prev) < CellHold)
+                return held;
+        }
+        held = grid + Math.Round(at) * cell;
+        return held;
     }
 }

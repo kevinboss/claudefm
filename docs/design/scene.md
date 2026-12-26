@@ -153,4 +153,7 @@ A character stays for at most half a second and is then read fresh.
 Without that limit, a character read once from compression smear next to the crab would stay for as long as the cell is filled, such as rows of `#` under a climbing plane.
 The limit is in seconds, not frames, because the analysis rate changes with `--fps` and with how fast the machine is.
 
-A scene cut or a view move clears all three, so an old scene never shows through.
+When the view slides by whole cells, `SceneRecall` and `SceneFill` shift their remembered state along with it.
+On those slides, claudefm clears `FillHold` so stale characters do not trail behind a moving crab.
+
+A scene cut or any other view move clears all three, so an old scene never shows through.

@@ -32,6 +32,28 @@ sealed class SceneFill
     }
 
     /// <summary>
+    /// Moves each row's remembered scroll offset and speed in the picture part of <paramref name="spec"/> by
+    /// <paramref name="dy"/> cells up. Rows that come into view start fresh.
+    /// </summary>
+    public void Shift(FrameSpec spec, int dy)
+    {
+        if (dy == 0)
+            return;
+        int h = spec.Rows * AsciiAnalyzer.SamplesY;
+        if (_h != h)
+            return;
+        var rect = (
+            0,
+            spec.OffsetY * AsciiAnalyzer.SamplesY,
+            1,
+            spec.ImageRows * AsciiAnalyzer.SamplesY
+        );
+        int sdy = dy * AsciiAnalyzer.SamplesY;
+        CellGrid.Shift(_rowOffset, 1, 1, rect, 0, sdy, double.NaN);
+        CellGrid.Shift(_speed, 1, 1, rect, 0, sdy, 0.0);
+    }
+
+    /// <summary>
     /// Writes the scene behind the crab into <paramref name="fill"/> for every hidden sample of <paramref name="rgb"/>
     /// (<paramref name="w"/> x <paramref name="h"/> samples). Each run of hidden samples in a row takes the visible
     /// strip on the side the row's scenery comes from. The method finds the strip's repeat period and repeats it across
