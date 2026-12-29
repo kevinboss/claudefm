@@ -53,14 +53,15 @@ static class Player
         string input,
         bool softwareDecoding,
         double fps,
-        string? statsFile = null
+        string? statsFile = null,
+        GlyphSet glyphs = GlyphSet.Quadrants
     )
     {
         try
         {
             if (statsFile != null)
                 Stats.Open(statsFile);
-            return await PlayAsync(input, softwareDecoding, fps);
+            return await PlayAsync(input, softwareDecoding, fps, glyphs);
         }
         finally
         {
@@ -68,7 +69,12 @@ static class Player
         }
     }
 
-    static async Task<int> PlayAsync(string input, bool softwareDecoding, double fps)
+    static async Task<int> PlayAsync(
+        string input,
+        bool softwareDecoding,
+        double fps,
+        GlyphSet glyphs
+    )
     {
         try
         {
@@ -95,7 +101,10 @@ static class Player
             audio.Volume = savedVolume;
         bool isFile = File.Exists(input);
         using var screen = new TerminalRenderer();
-        var stage = new Stage(screen, GlyphNet.Characters());
+        var stage = new Stage(
+            screen,
+            GlyphNet.Characters(glyphs).Where(c => c != GlyphNet.BlockGlyph).ToArray()
+        );
         WindowPin.Initialize();
         string? status = "Connecting...";
         (string, bool)[][]? bar = null;
@@ -125,7 +134,12 @@ static class Player
         );
         AppDomain.CurrentDomain.UnhandledException += (_, _) => TerminalRenderer.Restore();
 
-        var target = new VideoTarget { Fps = fps, HardwareDecoding = !softwareDecoding };
+        var target = new VideoTarget
+        {
+            Fps = fps,
+            HardwareDecoding = !softwareDecoding,
+            Glyphs = glyphs,
+        };
         bool focused = true,
             zen = false,
             overlay = false;

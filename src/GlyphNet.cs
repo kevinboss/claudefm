@@ -83,14 +83,17 @@ sealed unsafe class GlyphNet
 
     GlyphNet(Layer[] layers, int[] chars) => (_layers, _chars) = (layers, chars);
 
-    /// <summary>Loads the network from the embedded resource glyphs.bin.</summary>
-    public static GlyphNet Load()
+    /// <summary>Sentinel character meaning a cell should be drawn as solid or partial blocks.</summary>
+    public const int BlockGlyph = 0x2588;
+
+    /// <summary>Loads the network for <paramref name="set"/> from its embedded resource.</summary>
+    public static GlyphNet Load(GlyphSet set = GlyphSet.Quadrants)
     {
-        using var stream = Assembly
-            .GetExecutingAssembly()
-            .GetManifestResourceStream("ClaudeFm.glyphs.bin")
-            ?? throw new InvalidOperationException("glyphs.bin missing");
-        return Load(stream, "glyphs.bin");
+        string resource = GlyphSets.ResourceName(set),
+            name = GlyphSets.FileName(set);
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource)
+            ?? throw new InvalidOperationException($"{name} missing");
+        return Load(stream, name);
     }
 
     /// <summary>
@@ -219,15 +222,15 @@ sealed unsafe class GlyphNet
         MaxChannels = 1024,
         MaxCharacters = 1024;
 
-    /// <summary>Reads the characters the network picks from, as code points, from the embedded resource glyphs.bin.</summary>
-    public static int[] Characters()
+    /// <summary>Reads the characters the network picks from, as code points, for <paramref name="set"/>.</summary>
+    public static int[] Characters(GlyphSet set = GlyphSet.Quadrants)
     {
-        using var stream = Assembly
-            .GetExecutingAssembly()
-            .GetManifestResourceStream("ClaudeFm.glyphs.bin")
-            ?? throw new InvalidOperationException("glyphs.bin missing");
+        string resource = GlyphSets.ResourceName(set),
+            name = GlyphSets.FileName(set);
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource)
+            ?? throw new InvalidOperationException($"{name} missing");
         using var r = new BinaryReader(stream);
-        return ReadCharacters(r, "glyphs.bin");
+        return ReadCharacters(r, name);
     }
 
     static int[] ReadCharacters(BinaryReader r, string name)
@@ -261,7 +264,7 @@ sealed unsafe class GlyphNet
     /// character while that scores within a fixed margin of the best.
     /// </summary>
     /// <returns>Per cell, the index of its character in <see cref="Glyphs"/>.</returns>
-    public int[] Run(byte[] rgb, int cols, int rows)
+    public int[] Run(byte[] rgb, int cols, int rows, bool invert = false)
     {
         if (cols != _cols || rows != _rows)
         {
@@ -270,7 +273,7 @@ sealed unsafe class GlyphNet
             Array.Fill(_previous, -1);
         }
         _slot = 0;
-        var logits = Forward(Input(rgb, rows * 8, cols * 4));
+        var logits = Forward(Input(rgb, rows * 8, cols * 4, invert));
         int n = _chars.Length,
             plane = logits.Rows * logits.Stride,
             space = Array.IndexOf(_chars, ' ');
@@ -349,12 +352,13 @@ sealed unsafe class GlyphNet
         return p;
     }
 
-    Planes Input(byte[] rgb, int h, int w)
+    Planes Input(byte[] rgb, int h, int w, bool invert)
     {
         var p = Take(3, h, w, interleaved: false);
         int half = p.Stride / 2;
         var even = p.Even ??= new float[3 * p.Rows * half + 32];
         var odd = p.Odd ??= new float[3 * p.Rows * half + 32];
+        var flip = Vector128.Create((byte)0xFF);
         Par.For(h, y =>
         {
             fixed (byte* src = rgb)
@@ -369,6 +373,12 @@ sealed unsafe class GlyphNet
                     for (; x0 + 16 <= w; x0 += 16)
                     {
                         Pixels.Split(s + x0 * 3, out var r, out var g, out var b);
+                        if (invert)
+                        {
+                            r = Sse2.Xor(r, flip);
+                            g = Sse2.Xor(g, flip);
+                            b = Sse2.Xor(b, flip);
+                        }
                         for (int c = 0; c < 3; c++)
                         {
                             var v =
@@ -387,8 +397,10 @@ sealed unsafe class GlyphNet
                         o = od + (c * p.Rows + y + 1) * half;
                     for (int x = x0; x < w; x += 2)
                     {
-                        o[x / 2] = Unit[s[3 * x + c]];
-                        e[x / 2 + 1] = Unit[s[3 * x + 3 + c]];
+                        byte v0 = s[3 * x + c],
+                            v1 = s[3 * x + 3 + c];
+                        o[x / 2] = Unit[invert ? 255 - v0 : v0];
+                        e[x / 2 + 1] = Unit[invert ? 255 - v1 : v1];
                     }
                 }
             }

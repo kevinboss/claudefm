@@ -17,6 +17,7 @@ claudefm [input] [options]
 | Option | Effect |
 | --- | --- |
 | `--fps <N>` | Frames drawn per second, from 1 to 60. Default: 15. Claude FM streams at 30 fps, so values above 30 change nothing for it. |
+| `--glyphs <SET>` | Block-drawing tier: `auto`, `quadrants` or `half`. Default: `auto` (`half` on macOS Terminal.app, the Linux console and the legacy Windows console; `quadrants` elsewhere). |
 | `--software-decoding` | Decode video on the CPU instead of the graphics chip. See [Hardware decoding](#hardware-decoding). |
 | `--stats <FILE>` | Log per-frame timing statistics as CSV to `FILE`. See [tools/README.md](../tools/README.md#timing-statistics) for the columns and analysis script. |
 | `-h`, `--help` | Show options and exit. |

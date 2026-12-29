@@ -35,25 +35,27 @@ To retrain only the small network, jump to step 6 and pass `CLIPS/glyphs/teacher
    python3 tools/glyphs/autolabel.py DUMPS CLIPS/glyphs
    ```
 
-5. Train the teacher network:
+5. Train a teacher network for each tier (`quadrants` and `half`):
 
    ```bash
-   python3 tools/glyphs/train.py DUMPS CLIPS/glyphs teacher.pt [HELD]
+   python3 tools/glyphs/train.py --tier quadrants DUMPS CLIPS/glyphs teacher.pt [HELD]
    ```
 
    `HELD` is an optional comma-separated list of crop ids to hold out for validation.
    Without it, an eighth of the crops are held out.
-6. Distil the small student network on every frame of the dumps (`teacher.pt` can also be `CLIPS/glyphs/teacher.bin`):
+6. Distil a small student network for each tier on every frame of the dumps:
 
    ```bash
-   python3 tools/glyphs/distill.py DUMPS teacher.pt glyphs.pt
+   python3 tools/glyphs/distill.py --tier quadrants DUMPS teacher.pt glyphs.pt
    ```
 
-7. Export both networks:
+   `DUMPS` accepts comma-separated folders, and `teacher.pt` can also be an exported `.bin`.
+
+7. Export both student networks (`src/glyphs.bin` and `src/glyphs-half.bin`) and save the `quadrants` teacher:
 
    ```bash
-   python3 tools/glyphs/export.py glyphs.pt src/glyphs.bin
-   python3 tools/glyphs/export.py teacher.pt CLIPS/glyphs/teacher.bin
+   python3 tools/glyphs/export.py --tier quadrants glyphs.pt src/glyphs.bin
+   python3 tools/glyphs/export.py --tier quadrants teacher.pt CLIPS/glyphs/teacher.bin
    ```
 
 After exporting, run `claudefm test`, inspect the contact sheets and update `tests/baseline.json`.

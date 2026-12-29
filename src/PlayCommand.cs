@@ -27,15 +27,24 @@ sealed class PlayCommand : AsyncCommand<PlayCommand.Settings>
         [DefaultValue(15.0)]
         public double Fps { get; init; } = 15;
 
+        [CommandOption("--glyphs <SET>")]
+        [Description("Block-drawing tier: auto, quadrants or half. Default: auto")]
+        [DefaultValue("auto")]
+        public string Glyphs { get; init; } = "auto";
+
         [CommandOption("--stats <FILE>")]
         [Description("Write per-frame timing as CSV to FILE")]
         public string? Stats { get; init; }
 
-        /// <summary>Checks that --fps is 1 to 60.</summary>
+        /// <summary>Checks that --fps is 1 to 60 and --glyphs is a known set.</summary>
         public override ValidationResult Validate()
         {
             if (Fps is < 1 or > 60)
                 return ValidationResult.Error("--fps must be between 1 and 60");
+            if (!GlyphSets.TryResolve(Glyphs, out _))
+                return ValidationResult.Error(
+                    $"Unknown --glyphs value '{Glyphs}': use auto, quadrants or half"
+                );
             return ValidationResult.Success();
         }
     }
@@ -45,5 +54,15 @@ sealed class PlayCommand : AsyncCommand<PlayCommand.Settings>
         CommandContext context,
         Settings settings,
         CancellationToken cancellationToken
-    ) => Player.RunAsync(settings.Input, settings.SoftwareDecoding, settings.Fps, settings.Stats);
+    )
+    {
+        GlyphSets.TryResolve(settings.Glyphs, out var glyphs);
+        return Player.RunAsync(
+            settings.Input,
+            settings.SoftwareDecoding,
+            settings.Fps,
+            settings.Stats,
+            glyphs
+        );
+    }
 }

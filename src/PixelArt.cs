@@ -36,7 +36,8 @@ static class PixelArt
         out int fg,
         out int bg,
         out float error,
-        out bool coloured
+        out bool coloured,
+        GlyphSet glyphs = GlyphSet.Quadrants
     )
     {
         const int bands = 2,
@@ -100,6 +101,8 @@ static class PixelArt
             mb = stackalloc float[3];
         for (int mask = 1; mask <= full; mask++)
         {
+            if (glyphs == GlyphSet.Half && mask is not (3 or 12 or 15))
+                continue;
             GroupMean(c, blocks, mask, mf);
             GroupMean(c, blocks, ~mask & full, mb);
             float err = 0;

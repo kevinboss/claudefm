@@ -15,13 +15,13 @@ public sealed class AsciiAnalyzer
 
     readonly float[] _templates;
     readonly char[] _chars;
-    readonly GlyphNet _net = GlyphNet.Load();
+    readonly GlyphSet _glyphSet;
+    readonly GlyphNet _net;
     readonly int[] _glyphChar,
         _glyphTemplate;
     int[] _glyphs = [];
     bool[] _coloured = [];
     int[] _prevLevel = [];
-    bool[] _prevBlock = [];
     byte[] _luma = [];
     bool[] _strong = [];
     const float CutJump = 40;
@@ -66,9 +66,11 @@ public sealed class AsciiAnalyzer
 
     const float MinStroke = 0.12f;
 
-    /// <summary>Loads the character network and the character shapes from the embedded resources.</summary>
-    public AsciiAnalyzer()
+    /// <summary>Loads the character network for <paramref name="glyphs"/> and the character shapes from the embedded resources.</summary>
+    public AsciiAnalyzer(GlyphSet glyphs = GlyphSet.Quadrants)
     {
+        _glyphSet = glyphs;
+        _net = GlyphNet.Load(glyphs);
         using var s = typeof(AsciiAnalyzer).Assembly.GetManifestResourceStream(
             "ClaudeFm.ascii.json"
         ) ?? throw new InvalidOperationException("ascii templates missing");
@@ -90,7 +92,9 @@ public sealed class AsciiAnalyzer
         }
         _glyphChar = _net.Glyphs.ToArray();
         _glyphTemplate = _glyphChar
-            .Select(c => Math.Max(Array.IndexOf(_chars, (char)c), 0))
+            .Select(c =>
+                c == GlyphNet.BlockGlyph ? -1 : Math.Max(Array.IndexOf(_chars, (char)c), 0)
+            )
             .ToArray();
     }
 
@@ -115,7 +119,6 @@ public sealed class AsciiAnalyzer
     public void Forget()
     {
         Array.Clear(_prevLevel);
-        Array.Clear(_prevBlock);
         Array.Clear(_cacheValid);
         _net.Forget();
     }
@@ -132,7 +135,6 @@ public sealed class AsciiAnalyzer
             return;
         var rect = (spec.OffsetX, spec.OffsetY, spec.ImageCols, spec.ImageRows);
         CellGrid.Shift(_prevLevel, spec.Cols, 1, rect, dx, dy, 0);
-        CellGrid.Shift(_prevBlock, spec.Cols, 1, rect, dx, dy, false);
         CellGrid.Shift(_cache, spec.Cols, N * 3, rect, dx, dy, (byte)0);
         CellGrid.Shift(_cacheValid, spec.Cols, 1, rect, dx, dy, false);
         CellGrid.Shift(_cacheNear, spec.Cols, 1, rect, dx, dy, false);
@@ -145,9 +147,8 @@ public sealed class AsciiAnalyzer
     /// <summary>
     /// Analyses an RGB24 picture of <paramref name="cols"/> x <paramref name="rows"/> cells of
     /// <see cref="SamplesX"/> x <see cref="SamplesY"/> samples each, with the paper and ink of the last
-    /// <see cref="Measure"/>. Scene characters come from <see cref="GlyphNet"/>;
-    /// cells with coloured pixels, and cells mostly covered by strokes (dark in a light scene, bright in a dark one)
-    /// that split cleanly into two colours, become quarter blocks.
+    /// <see cref="Measure"/>. Scene characters and block-vs-character classifications come from <see cref="GlyphNet"/>.
+    /// Cells with coloured pixels are drawn through <see cref="PixelArt"/>.
     /// </summary>
     /// <param name="rgb">The frame scaled with area averaging.</param>
     /// <param name="cols">Width of the frame in cells.</param>
@@ -191,7 +192,7 @@ public sealed class AsciiAnalyzer
                 }
             });
         }
-        _glyphs = _net.Run(rgb, cols, rows);
+        _glyphs = _net.Run(rgb, cols, rows, _darkScene);
         var frame = new CellFrame(cols, rows);
         if (cols != _prevCols || rows != _prevRows)
         {
@@ -204,7 +205,6 @@ public sealed class AsciiAnalyzer
             _cacheChar = new int[cells];
             _cacheFg = new int[cells];
             _cacheBg = new int[cells];
-            _prevBlock = new bool[cells];
             _coloured = new bool[cols * rows];
         }
         Par.For(rows, y => MeasureRow(rgb, cols, y));
@@ -544,8 +544,6 @@ public sealed class AsciiAnalyzer
     )
     {
         Span<float> pointDev = stackalloc float[N];
-        bool wasBlock = _prevBlock[o];
-        _prevBlock[o] = false;
         bool blocks = PixelArt.TryDraw(
             r,
             g,
@@ -557,7 +555,8 @@ public sealed class AsciiAnalyzer
             out int blockFg,
             out int blockBg,
             out float blockError,
-            out bool coloured
+            out bool coloured,
+            _glyphSet
         );
         if (blocks && coloured)
         {
@@ -584,18 +583,13 @@ public sealed class AsciiAnalyzer
             return;
         }
 
-        float cover = 0;
-        for (int i = 0; i < N; i++)
-            cover += pointDev[i];
-        if (cover / N >= BlockInk)
+        int glyph = _glyphs[o];
+        int code = _glyphChar[glyph];
+        if (code == GlyphNet.BlockGlyph)
         {
-            var (mask, maskFg, maskBg, fit) = FitBlocks(r, g, b);
-            if (fit / style.Range <= (wasBlock ? BlockFit * BlockHold : BlockFit))
-            {
-                SetMask(frame, o, mask, maskFg, maskBg);
-                _prevBlock[o] = true;
-                return;
-            }
+            var (mask, maskFg, maskBg) = FitBlocks(r, g, b);
+            SetMask(frame, o, mask, maskFg, maskBg);
+            return;
         }
 
         float fr = 0,
@@ -620,8 +614,7 @@ public sealed class AsciiAnalyzer
             o
         );
 
-        int glyph = _glyphs[o];
-        char ch = (char)_glyphChar[glyph];
+        char ch = (char)code;
         if (blocks)
         {
             float charError = 0;
@@ -733,9 +726,6 @@ public sealed class AsciiAnalyzer
 
     const int PixelLevels = 12;
     const int Blocks = 4;
-    const float BlockInk = 0.4f,
-        BlockFit = 0.12f,
-        BlockHold = 1.5f;
 
     void BlockColours(
         ReadOnlySpan<float> r,
@@ -770,6 +760,12 @@ public sealed class AsciiAnalyzer
 
     (int Mask, int Fg, int Bg) BestSplit(ReadOnlySpan<float> c)
     {
+        if (_glyphSet == GlyphSet.Half)
+        {
+            var solid = Fit(c, 0);
+            var split = Fit(c, 3);
+            return split.Error < solid.Error ? (3, split.Fg, split.Bg) : (0, solid.Fg, solid.Bg);
+        }
         Span<float> l = stackalloc float[Blocks];
         Span<int> order = stackalloc int[Blocks];
         for (int k = 0; k < Blocks; k++)
@@ -796,7 +792,7 @@ public sealed class AsciiAnalyzer
         return (bestMask, bestFg, bestBg);
     }
 
-    (int Mask, int Fg, int Bg, float Fit) FitBlocks(
+    (int Mask, int Fg, int Bg) FitBlocks(
         ReadOnlySpan<float> r,
         ReadOnlySpan<float> g,
         ReadOnlySpan<float> b
@@ -804,21 +800,7 @@ public sealed class AsciiAnalyzer
     {
         Span<float> c = stackalloc float[Blocks * 3];
         BlockColours(r, g, b, c);
-        var (mask, fg, bg) = BestSplit(c);
-        float e = 0;
-        for (int row = 0; row < 2; row++)
-        for (int sy = row * 4; sy < row * 4 + 4; sy++)
-        for (int sx = 0; sx < SamplesX; sx++)
-        {
-            int k = row * 2 + sx / 2,
-                i = sy * SamplesX + sx;
-            int col = (mask >> k & 1) == 1 ? fg : bg;
-            float dr = r[i] - (col >> 16 & 255),
-                dg = g[i] - (col >> 8 & 255),
-                db = b[i] - (col & 255);
-            e += dr * dr + dg * dg + db * db;
-        }
-        return (mask, fg, bg, MathF.Sqrt(e / (3 * N)));
+        return BestSplit(c);
     }
 
     static void SetMask(CellFrame frame, int o, int mask, int fg, int bg)

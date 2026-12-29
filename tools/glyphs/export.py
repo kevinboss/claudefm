@@ -1,22 +1,27 @@
 #!/usr/bin/env python3
 """Converts a trained network (.pt from train.py or distill.py) to the binary weights file that claudefm loads.
 
-Usage: export.py MODEL.pt OUT.bin
+Usage: export.py [--tier TIER] MODEL.pt OUT.bin
 """
-import struct, sys
+import argparse, struct
 
 import torch
 
-from glyphdata import chars
+from glyphdata import TIERS, chars
 from net import GlyphNet
 
 
 def main():
-    cs = chars()
-    state = torch.load(sys.argv[1], map_location='cpu')
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--tier', choices=TIERS, default='quadrants')
+    ap.add_argument('model')
+    ap.add_argument('out')
+    args = ap.parse_args()
+    cs = chars(args.tier)
+    state = torch.load(args.model, map_location='cpu')
     net = GlyphNet(len(cs), tuple(state[f'c{i}.weight'].shape[0] for i in range(1, 5)))
     net.load_state_dict(state)
-    with open(sys.argv[2], 'wb') as out:
+    with open(args.out, 'wb') as out:
         out.write(b'GNET')
         out.write(struct.pack('<i', len(cs)))
         for c in cs:

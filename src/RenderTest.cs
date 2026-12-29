@@ -37,13 +37,21 @@ static class RenderTest
     /// middle of the clip there as JSON; when <paramref name="dump"/> is set, writes every frame's scene samples and cells
     /// into that folder for the training tools.
     /// </summary>
-    public static ClipMetrics Run(string path, int cols, int rows, string? sheet, string? dump)
+    public static ClipMetrics Run(
+        string path,
+        int cols,
+        int rows,
+        string? sheet,
+        string? dump,
+        GlyphSet glyphs = GlyphSet.Quadrants
+    )
     {
         var target = new VideoTarget
         {
             Fps = 15,
             Measure = true,
             Dump = dump != null,
+            Glyphs = glyphs,
         };
         target.Set(new ViewRequest(cols, rows, 2.0));
         var queue = new FrameQueue(4);

@@ -10,12 +10,18 @@ from PIL import Image
 
 W, H, COLS, ROWS = 24, 12, 120, 34
 BLOCKS = set('▀▄▌▐▖▗▘▝▙▛▜▟▚▞█')
+HALF_BLOCKS = set('▀▄')
+BLOCK_GLYPH = '█'
+TIERS = ('quadrants', 'half')
 ASCII = os.path.join(os.path.dirname(__file__), '..', '..', 'src', 'ascii.json')
 
 
-def chars():
-    """Returns the characters the network chooses from: space, then the scene characters of ascii.json."""
-    return [' '] + [t['char'] for t in json.load(open(ASCII))['templates'] if t['char'] != ' ']
+def chars(tier='quadrants'):
+    """Returns the characters the network chooses from for a glyph tier: quadrants or half."""
+    if tier not in TIERS:
+        raise ValueError(f'unknown tier {tier!r}, expected one of {TIERS}')
+    base = [' '] + [t['char'] for t in json.load(open(ASCII))['templates'] if t['char'] != ' ']
+    return base + [BLOCK_GLYPH]
 
 
 def dump_length(dumps, clip):

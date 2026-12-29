@@ -40,6 +40,11 @@ sealed class TestCommand : Command<TestCommand.Settings>
         [CommandOption("--only <NAME>")]
         [Description("Run only clips whose file name contains NAME")]
         public string? Only { get; init; }
+
+        [CommandOption("--glyphs <SET>")]
+        [Description("Block-drawing tier to render with: quadrants or half")]
+        [DefaultValue("quadrants")]
+        public string Glyphs { get; init; } = "quadrants";
     }
 
     static readonly string[] Names =
@@ -102,6 +107,13 @@ sealed class TestCommand : Command<TestCommand.Settings>
             }
             sizes.Add((c, r));
         }
+        if (!GlyphSets.TryParse(settings.Glyphs, out var glyphs))
+        {
+            AnsiConsole.MarkupLine(
+                $"[red]Bad --glyphs value '{Markup.Escape(settings.Glyphs)}': use quadrants or half.[/]"
+            );
+            return 2;
+        }
         if (clips.Count == 0)
         {
             AnsiConsole.MarkupLine(
@@ -148,7 +160,7 @@ sealed class TestCommand : Command<TestCommand.Settings>
             ClipMetrics m;
             try
             {
-                m = RenderTest.Run(clip, cols, rows, sheet, settings.Dump);
+                m = RenderTest.Run(clip, cols, rows, sheet, settings.Dump, glyphs);
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {

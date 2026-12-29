@@ -1023,7 +1023,8 @@ static class CrabDraw
             double OffsetY
         ) map,
         (double SnapX, double SnapY) place,
-        bool[]? drawn = null
+        bool[]? drawn = null,
+        GlyphSet glyphs = GlyphSet.Quadrants
     )
     {
         const int perCell = 2,
@@ -1092,6 +1093,23 @@ static class CrabDraw
                     cells[i] =
                         Distance(mean, sceneFg) < Distance(mean, sceneBg) ? sceneFg : sceneBg;
                 }
+            if (glyphs == GlyphSet.Half)
+            {
+                int topCol = Blend(cells[0], cells[1]),
+                    botCol = Blend(cells[2], cells[3]);
+                if (topCol == botCol)
+                {
+                    frame.Chars[o] = ' ';
+                    frame.Fg[o] = frame.Bg[o] = topCol;
+                }
+                else
+                {
+                    frame.Chars[o] = PixelArt.BlockChar(3);
+                    frame.Fg[o] = topCol;
+                    frame.Bg[o] = botCol;
+                }
+                continue;
+            }
             var (mask, fg, bg) = TwoColours(cells[..blocks]);
             if (mask == 0 || mask == (1 << blocks) - 1)
             {
@@ -1240,6 +1258,11 @@ static class CrabDraw
         }
         return (bestMask, bestFg, bestBg);
     }
+
+    static int Blend(int a, int b) =>
+        ((((a >> 16) & 255) + ((b >> 16) & 255)) / 2) << 16
+        | ((((a >> 8) & 255) + ((b >> 8) & 255)) / 2) << 8
+        | (((a & 255) + (b & 255)) / 2);
 
     static double Distance(int a, int b)
     {

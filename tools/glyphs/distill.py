@@ -1,19 +1,29 @@
 #!/usr/bin/env python3
 """Trains a smaller network to give the same character scores as a larger one, on every frame of the dumps.
 
-Usage: distill.py DUMPS TEACHER OUT.pt [SIZE]
+Usage: distill.py [--tier TIER] DUMPS TEACHER OUT.pt [SIZE]
 
-TEACHER is a model from train.py (.pt) or an exported glyphs.bin. SIZE is the student's four layer widths, comma-separated
-(default 8,16,16,24). The last fifth of each clip is held back; the script prints how often student and teacher pick the
-same character there.
+DUMPS may be a single folder or comma-separated folders. TEACHER is a model from train.py (.pt) or an exported
+glyphs.bin. SIZE is the student's four layer widths, comma-separated (default 8,16,16,24). The last fifth of each clip
+is held back; the script prints how often student and teacher pick the same character there.
 """
-import os, struct, sys
+import argparse, os, struct
+from collections import Counter
 
 import numpy as np
 import torch
 
-from glyphdata import COLS, ROWS, chars, frames
+from glyphdata import COLS, ROWS, TIERS, chars, frames
 from net import GlyphNet
+
+
+def is_dark_scene(fr):
+    """Returns True when the dump frame's scene background is dark (luma below 128)."""
+    ch, bg, drawn = fr[3], fr[5], fr[6]
+    non_blk = (~drawn) & ~((ch >= 0x2580) & (ch <= 0x259F)) & (ch != 32)
+    scene_bg = Counter(bg[non_blk].tolist()).most_common(1)[0][0] if non_blk.any() else Counter(bg.ravel().tolist()).most_common(1)[0][0]
+    bg_luma = 0.299 * ((scene_bg >> 16) & 255) + 0.587 * ((scene_bg >> 8) & 255) + 0.114 * (scene_bg & 255)
+    return bg_luma < 128
 
 STEPS = 256000
 BATCH = 8
@@ -57,18 +67,29 @@ def decide(scores, space):
 
 
 def main():
-    dumps, teacher_path, out = sys.argv[1], sys.argv[2], sys.argv[3]
-    size = tuple(int(v) for v in (sys.argv[4] if len(sys.argv) > 4 else '8,16,16,24').split(','))
-    cs = chars()
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--tier', choices=TIERS, default='quadrants')
+    ap.add_argument('dumps')
+    ap.add_argument('teacher')
+    ap.add_argument('out')
+    ap.add_argument('size', nargs='?', default='8,16,16,24')
+    args = ap.parse_args()
+    size = tuple(int(v) for v in args.size.split(','))
+    cs = chars(args.tier)
     space = cs.index(' ')
     dev = 'cuda' if torch.cuda.is_available() else 'cpu'
-    teacher = load_teacher(teacher_path, len(cs)).to(dev).eval()
+    teacher = load_teacher(args.teacher, len(cs)).to(dev).eval()
     train, held = [], []
-    for clip in sorted({f.split('@')[0] for f in os.listdir(dumps) if f.endswith(f'@{COLS}x{ROWS}.bin')}):
-        samples = [f[2] for f in frames(dumps, clip)]
-        cut = len(samples) * 4 // 5
-        train += samples[:cut]
-        held += samples[cut:]
+    seen = set()
+    for folder in args.dumps.split(','):
+        for clip in sorted({f.split('@')[0] for f in os.listdir(folder) if f.endswith(f'@{COLS}x{ROWS}.bin')}):
+            if clip in seen:
+                continue
+            seen.add(clip)
+            samples = [255 - f[2] if is_dark_scene(f) else f[2] for f in frames(folder, clip)]
+            cut = len(samples) * 4 // 5
+            train += samples[:cut]
+            held += samples[cut:]
     xtrain, xheld = torch.tensor(np.stack(train)).to(dev), torch.tensor(np.stack(held)).to(dev)
     prep = lambda x: x.permute(0, 3, 1, 2).float().div(255)
     torch.manual_seed(0)
@@ -91,9 +112,9 @@ def main():
         t = torch.cat([decide(teacher(prep(xheld[i:i + 16])), space) for i in range(0, len(xheld), 16)])
         s = torch.cat([decide(net(prep(xheld[i:i + 16])), space) for i in range(0, len(xheld), 16)])
     drawn = t != space
-    print(f'held-back frames: same character in {(s == t).float().mean():.1%} of cells, '
+    print(f'[{args.tier}] held-back frames ({len(seen)} clips): same character in {(s == t).float().mean():.1%} of cells, '
           f'{(s[drawn] == t[drawn]).float().mean():.1%} of the cells where the teacher draws one')
-    torch.save(net.state_dict(), out)
+    torch.save(net.state_dict(), args.out)
 
 
 if __name__ == '__main__':

@@ -36,6 +36,8 @@ public sealed class VideoTarget
         get => Volatile.Read(ref _columnPx);
         set => Volatile.Write(ref _columnPx, value);
     }
+
+    public GlyphSet Glyphs { get; init; } = GlyphSet.Quadrants;
 }
 
 public sealed unsafe class MediaDecoder : IDisposable
@@ -271,7 +273,7 @@ public sealed unsafe class MediaDecoder : IDisposable
             double lastShown = double.NaN,
                 lastPanel = double.NegativeInfinity;
             var panelGray = new byte[NowPlaying.RegionW * NowPlaying.RegionH];
-            var analyzer = new AsciiAnalyzer();
+            var analyzer = new AsciiAnalyzer(_target.Glyphs);
             bool waitForKey = false;
             double droppedFrom = double.NaN;
             var droppedFor = new Stopwatch();
@@ -819,7 +821,8 @@ public sealed unsafe class MediaDecoder : IDisposable
                                     fw,
                                     map,
                                     CrabDraw.Place(sprite, map, ref drawnAt, SnapHold),
-                                    drawn
+                                    drawn,
+                                    _target.Glyphs
                                 );
                         byte[]? source = null;
                         (int X, int Y, int W, int H) sourceBox = default;

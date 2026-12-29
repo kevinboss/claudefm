@@ -200,6 +200,33 @@ public class GlyphNetTests
         Assert.Equal(with, without);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void InvertMatchesComplementInput(bool accelerated)
+    {
+        var rgb = Picture(new Random(9), 19, 5);
+        var flipped = rgb.Select(v => (byte)(255 - v)).ToArray();
+        Resources.WithAcceleration(accelerated, () =>
+        {
+            var direct = GlyphNet.Load().Run(flipped, 19, 5, invert: false);
+            var inverted = GlyphNet.Load().Run(rgb, 19, 5, invert: true);
+            Assert.Equal(direct, inverted);
+        });
+    }
+
+    [Theory]
+    [InlineData(GlyphSet.Quadrants)]
+    [InlineData(GlyphSet.Half)]
+    public void LoadsEveryGlyphSetWithValidCharacters(GlyphSet set)
+    {
+        var net = GlyphNet.Load(set);
+        Assert.Equal(GlyphNet.Characters(set), net.Glyphs);
+        Assert.Contains(GlyphNet.BlockGlyph, net.Glyphs);
+        var rgb = Picture(new Random((int)set + 1), 7, 4);
+        Assert.Equal(7 * 4, net.Run(rgb, 7, 4).Length);
+    }
+
     sealed record Spec(int Kind, int Out, int In, int Kernel, int Stride);
 
     static byte[] Write(int chars, IEnumerable<Spec> layers, int extraBytes = 0)

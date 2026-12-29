@@ -82,27 +82,34 @@ It uses two different limits for switching, so a fade through mid-grey does not 
 ## What each cell becomes
 
 A cell becomes empty background when even its strongest stroke is faint.
-It becomes quarter blocks when strokes fill much of the cell in two clean colours, which keeps solid bands and heavy shapes sharp while text characters stay characters.
-Otherwise it becomes a character in the colour of its stroke, so dim background layers stay dim.
+Otherwise `GlyphNet` classifies the cell from its samples and neighbours as a solid or partial block shape or a character.
+Block cells are drawn in one colour when solid or split into two colours with quarter blocks (or half blocks in `half` mode), keeping solid silhouettes and bands sharp while isolated dots stay characters.
+Character cells take the colour of their stroke, so dim background layers stay dim.
 
-A cell keeps its type until the other one fits clearly better, stopping it from flipping between blocks and characters.
-A cell that has hardly changed is not analysed again.
+When a cell's samples and scene settings have hardly changed, `AsciiAnalyzer` reuses the cached character and colours instead of drawing the cell again.
 
 ## Characters
 
-The stream's own characters are wider than a terminal cell, so one cell sees only part of a stroke.
+`GlyphNet` is a small neural network that reads each cell together with its neighbours.
+The stream's own characters are wider than a terminal cell, so one cell holds only part of a stroke.
 Judged alone, a piece of `\` looks like `o`, `X` or `[`, and hatching turns into noise.
-`GlyphNet` is a small neural network that looks at each cell together with its neighbours.
-That keeps zigzags as `/\/\`, dashed lines as `───` and dotted rows as dots.
+Reading the neighbouring cells keeps zigzags as `/\/\`, dashed lines as `───` and dotted rows as dots.
 
-It chooses from punctuation, line-drawing characters, shades (`░ ▒`) and symbols used by the stream (`≡ • ■ o X`).
-It never picks other letters or digits, because the stream's characters are too small to tell apart and letters inside dense hatching look like mistakes.
+Dark scenes are inverted before entering `GlyphNet`, so light and dark scenes share one ink-on-paper polarity and solid dark shapes cannot be confused with dark background.
 
-A cell keeps its previous character as long as that character scores almost as well as the best one, which stops flicker.
-The network likes to answer with a space when unsure, so spaces get a small penalty.
+claudefm ships two `GlyphNet` models, one per block-drawing tier:
 
-Next to coloured pixel art, a cell can suit both blocks and a character.
-It becomes blocks when they match its samples better than the character's shape from `ascii.json` does.
+- `quadrants`: for terminals that render quarter blocks (`▘` to `▟`);
+- `half`: for terminals whose fonts miss or misalign the 1- and 3-quadrant blocks, using only half blocks (`▀` and `▄`) when drawing blocks and training `GlyphNet` to choose characters instead of 1- and 3-quadrant shapes.
+
+Both models choose from the same output set (a block class, Unicode symbols and ASCII, with no digits and no letters besides `o` and `X`).
+The stream's characters are too small to tell apart, and letters inside dense hatching look like mistakes.
+
+A cell keeps its previous character or block choice as long as that choice scores almost as well as the best one, which stops flicker.
+
+The network tends to score a space highest on ambiguous cells, so spaces get a small penalty.
+
+A cell next to coloured pixel art becomes blocks unless the character's shape from `ascii.json` matches its samples clearly better, since both blocks and a character can fit there.
 
 ## Why the character network is trained this way
 
