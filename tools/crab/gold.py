@@ -557,6 +557,63 @@ def enclosed_dark(obj, flat, med, max_size=6, max_luma=48):
     return out
 
 
+def is_coral(rgb):
+    """True for cells with the crab's coral hue."""
+    drb = rgb[..., 0] - rgb[..., 2]
+    dgb = rgb[..., 1] - rgb[..., 2]
+    return (drb >= 50) & (dgb >= 0.08 * drb) & (dgb <= 0.45 * drb)
+
+
+def dark_pockets(obj, flat, med, max_w=2, max_h=2, min_wall=4, max_size=6, max_luma=48):
+    """Returns small solid dark pockets bounded on three sides by the crab's coral body, such as an eye flush with the
+    edge of the head on a dark background."""
+    h, w = obj.shape
+    coral = obj & is_coral(med)
+    top = obj & (med[..., 0] - med[..., 2] >= 35) & (med[..., 0] - med[..., 1] >= 25)
+    dark = flat & (luma(med) < max_luma) & ~coral
+    if not dark.any() or not coral.any():
+        return np.zeros_like(obj)
+    vert = np.zeros_like(obj)
+    for c in range(w):
+        r = 0
+        while r < h:
+            if not dark[r, c]:
+                r += 1
+                continue
+            r0 = r
+            while r < h and dark[r, c]:
+                r += 1
+            if r - r0 <= max_h and r0 > 0 and r < h and top[r0 - 1, c] and coral[r, c]:
+                vert[r0:r, c] = True
+    if not vert.any():
+        return vert
+    cand = np.zeros_like(obj)
+    for r, c in zip(*np.nonzero(vert)):
+        for side in (-1, 1):
+            for d in range(1, max_w + 1):
+                wc = c + side * d
+                if wc < 0 or wc >= w:
+                    break
+                if coral[r, wc]:
+                    w0 = wc if side > 0 else wc - min_wall + 1
+                    w1 = wc + min_wall if side > 0 else wc + 1
+                    if w0 >= 0 and w1 <= w and obj[r, w0:w1].all() and coral[r, w0:w1].sum() >= 3:
+                        cand[r, c] = True
+                    break
+                if not vert[r, wc]:
+                    break
+            if cand[r, c]:
+                break
+    lbl, n = ndimage.label(cand)
+    out = np.zeros_like(obj)
+    for k in range(1, n + 1):
+        part = lbl == k
+        ys, xs = np.nonzero(part)
+        if part.sum() <= max_size and ys.max() - ys.min() + 1 >= 2 and xs.max() - xs.min() + 1 >= 2:
+            out |= part
+    return out & ~obj
+
+
 def find_twins(sure, seg, near=2, slack=0.03, share=0.8):
     """Returns, for every frame, the other frames of its pitch segment that show the same pose: on the cells within
     near squares of the frame's object, at least share of its sure cells are sure there too and at most slack of those
@@ -771,6 +828,7 @@ def process(clip_path):
         if "lines" in prm:
             obj = obj | light_lines(d, obj, *prm["lines"])
         obj = obj | enclosed_dark(obj, d["flat"], d["med"])
+        obj = obj | dark_pockets(obj, d["flat"], d["med"])
         d["obj"] = obj
 
     samples = np.concatenate([d["med"][d["obj"] & (d["rng"] < FLAT / 3) & d["persist"]] for d in cells if d["obj"].any()])
