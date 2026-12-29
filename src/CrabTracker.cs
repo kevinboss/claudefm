@@ -10,11 +10,12 @@ sealed class CrabTracker
 
     const int MinSaturation = 60;
     const int MinPixels = 12;
-    const double SlowSmooth = 1.2;
-    const double FastSmooth = 0.2;
-    const double FastOffset = 0.25;
+    const double DeadzoneCols = 8;
+    const double SettleCols = 3;
+    const double SettleSeconds = 2;
+    const int ClusterGap = 8;
 
-    const int FullWidthCols = 240;
+    const int FullWidthCols = 384;
 
     const double CellHold = 0.75;
 
@@ -24,6 +25,10 @@ sealed class CrabTracker
         _cy = 0.5;
     double _vx = double.NaN,
         _vy;
+    bool _locked;
+    double _stillX,
+        _stillY,
+        _stillSeconds;
     double _snapX = double.NaN,
         _snapY = double.NaN;
     (double X, double Y)? _grid;
@@ -31,11 +36,11 @@ sealed class CrabTracker
         _cellH;
 
     /// <summary>
-    /// Lines the cell borders of the section <see cref="Crop"/> returns up with the pixel grid of <paramref name="crab"/>,
-    /// a fresh reading of the crab, so a crab that stands still lies on whole cells across and whole blocks (half
-    /// cells) down. The first reading sets the grid. After that, only the first reading after a scene cut
-    /// (<paramref name="cut"/>) moves it, and only where the crab's grid lies more than a quarter of a cell across or
-    /// of a block down off it; in between the section moves by whole cells.
+    /// Aligns the cell borders of the section from <see cref="Crop"/> with the pixel grid of <paramref name="crab"/> so
+    /// a stationary crab lies on whole cells across and whole blocks (half cells) down. <paramref name="crab"/> is a
+    /// fresh reading of the crab. The first reading sets the grid. After that, only the first reading after a scene cut
+    /// (<paramref name="cut"/>) moves the grid, and only where the crab's grid is more than a quarter of a cell across
+    /// or of a block down from the stored grid. In between, the section moves by whole cells.
     /// </summary>
     public void Align(CrabSprite crab, bool cut)
     {
@@ -68,21 +73,12 @@ sealed class CrabTracker
             return;
         }
 
-        int lo = count / 50,
-            hi = count - 1 - count / 50;
-        double cx = (Rank(xs, lo) + Rank(xs, hi) + 1) / 2.0 / SearchWidth;
-        double cy = (Rank(ys, lo) + Rank(ys, hi) + 1) / 2.0 / SearchHeight;
+        var (cx, x0, x1) = Span(xs);
+        var (cy, y0, y1) = Span(ys);
 
         _cx = cx;
         _cy = cy;
-        int el = count / 200,
-            eh = count - 1 - count / 200;
-        Box = (
-            (double)Rank(xs, el) / SearchWidth,
-            (double)Rank(ys, el) / SearchHeight,
-            (Rank(xs, eh) + 1.0) / SearchWidth,
-            (Rank(ys, eh) + 1.0) / SearchHeight
-        );
+        Box = (x0, y0, x1, y1);
     }
 
     static int CountScalar(byte[] rgb, Span<int> xs, Span<int> ys)
@@ -136,6 +132,48 @@ sealed class CrabTracker
         return count;
     }
 
+    static (double Mid, double Lo, double Hi) Span(ReadOnlySpan<int> histogram)
+    {
+        int bestStart = 0,
+            bestEnd = -1,
+            bestCount = 0;
+        int start = -1,
+            end = -1,
+            count = 0;
+        for (int i = 0; i < histogram.Length; i++)
+        {
+            int n = histogram[i];
+            if (n == 0)
+                continue;
+            if (start < 0 || i - end > ClusterGap)
+            {
+                if (count > bestCount)
+                    (bestStart, bestEnd, bestCount) = (start, end, count);
+                start = i;
+                count = 0;
+            }
+            end = i;
+            count += n;
+        }
+        if (count > bestCount)
+            (bestStart, bestEnd, bestCount) = (start, end, count);
+
+        var slice = histogram.Slice(bestStart, bestEnd - bestStart + 1);
+        int lo = bestCount / 50,
+            hi = bestCount - 1 - bestCount / 50;
+        double mid =
+            (bestStart + Rank(slice, lo) + bestStart + Rank(slice, hi) + 1)
+            / 2.0
+            / histogram.Length;
+        int el = bestCount / 200,
+            eh = bestCount - 1 - bestCount / 200;
+        return (
+            mid,
+            (double)(bestStart + Rank(slice, el)) / histogram.Length,
+            (bestStart + Rank(slice, eh) + 1.0) / histogram.Length
+        );
+    }
+
     static int Rank(ReadOnlySpan<int> histogram, int rank)
     {
         int seen = 0,
@@ -153,16 +191,16 @@ sealed class CrabTracker
     /// <paramref name="cellRatio"/> times higher than wide. The section's exact position lies a whole number of cells
     /// of the shown picture from the grid of <see cref="Align"/>, or from the frame's corner before the first
     /// alignment, unless the frame's edge stops it, so it moves by whole cells. The returned coordinates and sizes are
-    /// even, for the half-size chroma planes; the exact position lies the returned fraction (0 to 2 pixels) right of
-    /// and below them.
+    /// even, for the half-size chroma planes. The exact position lies the returned fraction (0 to 2 pixels) right of
+    /// and below the returned coordinates.
     /// </summary>
     /// <param name="frameW">Width of the frame in pixels.</param>
     /// <param name="frameH">Height of the frame in pixels.</param>
     /// <param name="cols">Width of the terminal area in cells.</param>
     /// <param name="rows">Height of the terminal area in cells.</param>
     /// <param name="cellRatio">Height of a cell divided by its width.</param>
-    /// <param name="seconds">Time since the previous section, which sets how far the view glides.</param>
-    /// <param name="columnPx">Frame pixels per column; when 0, the frame's width shows in 240 columns.</param>
+    /// <param name="seconds">Time since the previous section, used to tell when the crab has settled.</param>
+    /// <param name="columnPx">Frame pixels per column. When 0, the scale puts 384 columns across the frame's width.</param>
     /// <returns>The section's even x, y, width and height in frame pixels, and how far its exact position lies
     /// right of and below the even one.</returns>
     public (int X, int Y, int W, int H, double FracX, double FracY) Crop(
@@ -180,6 +218,8 @@ sealed class CrabTracker
         if (fit.ImageCols >= frameW / perCol)
         {
             _snapX = _snapY = double.NaN;
+            _vx = double.NaN;
+            _locked = false;
             return (0, 0, frameW & ~1, frameH & ~1, 0, 0);
         }
 
@@ -190,19 +230,42 @@ sealed class CrabTracker
         int ih = Math.Clamp((int)Math.Round(h / 2) * 2, 2, frameH & ~1);
         double px = _cx * frameW,
             py = _cy * frameH;
+        double deadzone = DeadzoneCols * perCol;
+        double settle = SettleCols * perCol;
         if (double.IsNaN(_vx))
         {
             _vx = px;
             _vy = py;
+            _locked = false;
         }
-        else if (seconds > 0)
+        else if (!_locked)
         {
-            double offset = Math.Max(Math.Abs(px - _vx) / iw, Math.Abs(py - _vy) / ih);
-            double ramp = Math.Clamp(offset / FastOffset, 0, 1);
-            double smooth = SlowSmooth + (FastSmooth - SlowSmooth) * ramp * ramp;
-            double blend = 1 - Math.Exp(-seconds / smooth);
-            _vx += (px - _vx) * blend;
-            _vy += (py - _vy) * blend;
+            if (Outside(px - _vx, py - _vy, deadzone))
+            {
+                _locked = true;
+                _vx = px;
+                _vy = py;
+                _stillX = px;
+                _stillY = py;
+                _stillSeconds = 0;
+            }
+        }
+        else
+        {
+            _vx = px;
+            _vy = py;
+            if (Outside(px - _stillX, py - _stillY, settle))
+            {
+                _stillX = px;
+                _stillY = py;
+                _stillSeconds = 0;
+            }
+            else if (seconds > 0)
+            {
+                _stillSeconds += seconds;
+                if (_stillSeconds >= SettleSeconds)
+                    _locked = false;
+            }
         }
 
         var shown = FrameSpec.Fit(cols, rows, cellRatio, (double)iw / ih);
@@ -216,6 +279,8 @@ sealed class CrabTracker
             ey = (int)Math.Floor(y / 2) * 2;
         return (ex, ey, iw, ih, x - ex, y - ey);
     }
+
+    static bool Outside(double dx, double dy, double radius) => dx * dx + dy * dy > radius * radius;
 
     static double Snap(double target, double grid, double cell, ref double held)
     {

@@ -105,8 +105,12 @@ sealed class CrabSpriteReader
     const int MinScenery = 9;
 
     double _pitch = double.NaN;
+    double _candidatePitch = double.NaN;
+    int _candidateCount;
     int _sinceFull;
     const int FullSearchEvery = 30;
+    const int PitchConfirm = 3;
+    const double PitchJump = 0.1;
     const double HalfPitchShare = 0.7;
     byte[] _luma = [];
     bool[] _sat = [];
@@ -120,10 +124,11 @@ sealed class CrabSpriteReader
     {
         _last = null;
         _palette.Clear();
+        _candidateCount = 0;
         _net?.Reset();
     }
 
-    /// <summary>Returns the size of the crab's pixels in frame pixels from the last coherent grid, or 0 before the first one.</summary>
+    /// <summary>Returns the confirmed size of the crab's pixels in frame pixels from coherent sprite reads, or 0 before the first one.</summary>
     public double MeasuredPitch() => double.IsNaN(_pitch) ? 0 : _pitch;
 
     /// <summary>
@@ -144,6 +149,8 @@ sealed class CrabSpriteReader
         var sprite = ReadRules(rgb, w, h, left, top);
         if (sprite != null)
             (_last, _lastTime) = (sprite, time);
+        else
+            _candidateCount = 0;
         if (_net == null)
             return sprite;
         if (sprite == null)
@@ -241,7 +248,7 @@ sealed class CrabSpriteReader
         for (int y = 0; y < h; y++)
             gy[y] = above[y] + below[y];
 
-        bool full = double.IsNaN(_pitch) || ++_sinceFull >= FullSearchEvery;
+        bool full = double.IsNaN(_pitch) || _candidateCount > 0 || ++_sinceFull >= FullSearchEvery;
         if (full)
             _sinceFull = 0;
         double from = full ? MinPitch : Math.Max(MinPitch, _pitch - 0.3),
@@ -278,7 +285,7 @@ sealed class CrabSpriteReader
         if (full && nearScore >= bestScore * HalfPitchShare)
             bestP = nearP;
         double pitch =
-            double.IsNaN(_pitch) || Math.Abs(bestP - _pitch) > _pitch * 0.1
+            double.IsNaN(_pitch) || Math.Abs(bestP - _pitch) > _pitch * PitchJump
                 ? bestP
                 : _pitch + (bestP - _pitch) * 0.2;
 
@@ -290,15 +297,18 @@ sealed class CrabSpriteReader
             (cohX, phaseX) = Coherence(gx, pitch);
             (cohY, phaseY) = Coherence(gy, pitch);
         }
-        if (cohX >= MinCoherence && cohY >= MinCoherence)
-            _pitch = pitch;
-        else if (Follow(rgb, w, h, left, top) is var (fx, fy))
+        bool coherent = cohX >= MinCoherence && cohY >= MinCoherence;
+        if (!coherent)
         {
-            pitch = _last!.Pitch;
-            (phaseX, phaseY) = (fx, fy);
+            _candidateCount = 0;
+            if (Follow(rgb, w, h, left, top) is var (fx, fy))
+            {
+                pitch = _last!.Pitch;
+                (phaseX, phaseY) = (fx, fy);
+            }
+            else
+                return null;
         }
-        else
-            return null;
 
         int cols = (int)Math.Floor((w - phaseX) / pitch),
             rows = (int)Math.Floor((h - phaseY) / pitch);
@@ -385,6 +395,8 @@ sealed class CrabSpriteReader
             for (int x = Math.Max(col - 1, 0); x <= Math.Min(col + 1, cols - 1) && !blends[k]; x++)
                 blends[k] = near[y * cols + x];
         }
+        if (coherent)
+            CommitPitch(pitch);
         return new CrabSprite
         {
             Pitch = pitch,
@@ -400,6 +412,31 @@ sealed class CrabSpriteReader
 
     CrabSprite? _last;
     double _lastTime;
+
+    void CommitPitch(double pitch)
+    {
+        if (double.IsNaN(_pitch) || Math.Abs(pitch - _pitch) <= _pitch * PitchJump)
+        {
+            _pitch = pitch;
+            _candidateCount = 0;
+            return;
+        }
+        if (_candidateCount > 0 && Math.Abs(pitch - _candidatePitch) <= _candidatePitch * PitchJump)
+        {
+            _candidatePitch += (pitch - _candidatePitch) * 0.2;
+            if (++_candidateCount >= PitchConfirm)
+            {
+                _pitch = _candidatePitch;
+                _candidateCount = 0;
+            }
+        }
+        else
+        {
+            _candidatePitch = pitch;
+            _candidateCount = 1;
+        }
+    }
+
     const double MaxLastAge = 1;
     readonly long[]?[] _parts = new long[Par.MaxRanges][];
     long[] _above = [],

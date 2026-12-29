@@ -29,6 +29,13 @@ public sealed class VideoTarget
         get => Volatile.Read(ref _due);
         set => Volatile.Write(ref _due, value);
     }
+
+    double _columnPx;
+    public double ColumnPx
+    {
+        get => Volatile.Read(ref _columnPx);
+        set => Volatile.Write(ref _columnPx, value);
+    }
 }
 
 public sealed unsafe class MediaDecoder : IDisposable
@@ -289,7 +296,7 @@ public sealed unsafe class MediaDecoder : IDisposable
             CrabSprite? lastSprite = null;
             int lastSpriteAge = 0;
             (double X0, double Y0, double X1, double Y1)? lastBox = null;
-            double columnPx = 0;
+            double columnPx = _target.ColumnPx;
             (double, double, double, double) drawnAt = (
                 double.NaN,
                 double.NaN,
@@ -548,7 +555,10 @@ public sealed unsafe class MediaDecoder : IDisposable
                             fullH = frame->height;
                         double measured = spriteReader.MeasuredPitch();
                         if (measured > 0 && Math.Abs(measured - columnPx) > columnPx * 0.02)
+                        {
                             columnPx = Math.Round(measured, 2);
+                            _target.ColumnPx = columnPx;
+                        }
                         double cellRatio = columnPx > 0 ? 2.0 : view.CellRatio;
                         var (cx, cy, cw, ch, fx, fy) = tracker.Crop(
                             frame->width,

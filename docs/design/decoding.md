@@ -25,17 +25,20 @@ Each crab pixel is drawn as two quarter blocks side by side, which keeps the cra
 Quarter blocks (`▘`, `▝`, `▖`, `▗` and their combinations) divide a terminal cell into a two-by-two grid and exist in almost every terminal font.
 Finer block characters such as sextants are missing from many fonts and do not divide a square pixel evenly.
 
-Until it has found the crab, claudefm fits the whole width of the video into a fixed column width, adjusted to the shape of the terminal's cells.
+Until it has measured the crab's pixel size, claudefm scales the video so the full width spans a fixed number of columns, adjusted to the shape of the terminal's cells.
 
 ## The part of the picture shown
 
-`CrabTracker` shows only a window around the crab when the full frame does not fit in the terminal.
+`CrabTracker` selects a cropped view around the crab when the full frame does not fit in the terminal.
 At this scale the full frame is wider than most terminals.
 
-When showing a window, `CrabTracker` glides the window's centre towards the crab.
-The window moves slowly when the crab is near its centre and faster when the crab is further away, so small moves look unhurried while fast ones stay framed.
+`CrabTracker` tracks the largest coloured group in the frame so smaller coloured props elsewhere do not pull the view off the crab.
 
-`CrabTracker` holds the current cell until the window's centre has moved well past halfway to the next cell, so small jitter in the crab reading does not make the whole scene twitch.
+When the view is cropped, it stays still while the crab moves within a small deadzone around the view's centre.
+Once the crab leaves that deadzone, the view snaps onto the crab and follows it directly.
+When the crab stays near one spot and settles, the deadzone turns back on.
+
+The view holds its current cell position until the crab moves well past halfway to the next cell, so sub-cell jitter in the crab reading does not make the scene twitch.
 
 The view always moves in whole cells.
 When it moves, `CellGrid` moves everything remembered about each cell by the same amount, so the scene slides without flickering.

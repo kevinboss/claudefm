@@ -84,7 +84,9 @@ With any stream other than Claude FM, the box never shows a title and keeps show
 claudefm frames the view around the crab, so a larger window or a smaller font shows more of the scene.
 A terminal roughly 400 columns wide shows the full width of the 1080p stream.
 
-The view glides towards the crab to keep it centred.
+The view stays still while the crab shifts slightly.
+Once the crab moves further, the view locks onto the crab until the crab settles again.
+
 When the terminal is wider or taller than the picture, claudefm fills the extra strips from the picture's outer edge.
 See [Decoding and the view](design/decoding.md) and [The scene](design/scene.md) for how the picture is built.
 
