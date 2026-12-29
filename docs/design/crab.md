@@ -23,12 +23,16 @@ flowchart TD
 
 ## Finding the crab
 
+`CrabTracker` finds the crab by its coral colour on a small copy of each frame.
 Apart from the crab and its props, the stream is black, white and grey.
-`CrabTracker` finds the crab by its colour alone, on a small copy of each frame.
-It collects the coloured pixels, skips the corner with the note icon of the now-playing panel, and works out the crab's centre and outline box.
-It ignores the outermost few pixels so stray noise does not drag the view, while thin props such as a fishing rod stay inside the box.
-claudefm keeps no picture of the crab.
-It uses only the current frame and recent history.
+Filtering for that coral hue keeps larger props in other colours, such as red props, from pulling the view away from the crab.
+
+`CrabTracker` skips the top-right corner where the now-playing panel sits.
+It groups adjacent cells that contain matching pixels in two dimensions and takes the group with the most matching pixels.
+It computes the crab's centre from the average of the pixels in that group and finds the outline box from their trimmed span.
+
+`CrabTracker` keeps no template picture of the crab.
+It finds the crab from the current frame alone.
 
 ## Reading the squares
 

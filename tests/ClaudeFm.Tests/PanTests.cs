@@ -256,4 +256,73 @@ public class PanTests
         double crab = (160 + 0.5) * (1920.0 / CrabTracker.SearchWidth);
         Assert.InRange(Math.Abs(centre - crab), 0, 10);
     }
+
+    static void Paint(byte[] rgb, int x0, int y0, int x1, int y1, byte r, byte g, byte b)
+    {
+        for (int y = y0; y <= y1; y++)
+        for (int x = x0; x <= x1; x++)
+        {
+            int i = (y * CrabTracker.SearchWidth + x) * 3;
+            rgb[i] = r;
+            rgb[i + 1] = g;
+            rgb[i + 2] = b;
+        }
+    }
+
+    [Fact]
+    public void IgnoresALargerNonCrabColouredProp()
+    {
+        var tracker = new CrabTracker();
+        var rgb = SearchFrame(150, 120);
+        Paint(rgb, 250, 112, 270, 128, 209, 82, 77);
+        Paint(rgb, 258, 112, 262, 128, 240, 210, 80);
+        Paint(rgb, 40, 60, 65, 85, 60, 120, 220);
+        tracker.Update(rgb);
+        var (x0, _, w, _, fx0, _) = tracker.Crop(1920, 1080, 58, 55, 2, 1 / 15.0, 5);
+        double centre = x0 + fx0 + w / 2.0;
+        double crab = (150 + 0.5) * (1920.0 / CrabTracker.SearchWidth);
+        Assert.InRange(Math.Abs(centre - crab), 0, 10);
+    }
+
+    [Fact]
+    public void PicksTheLargestGroupInTwoDimensions()
+    {
+        var tracker = new CrabTracker();
+        var rgb = SearchFrame(160, 120);
+        Paint(rgb, 48, 38, 52, 42, 217, 119, 87);
+        Paint(rgb, 268, 38, 272, 42, 217, 119, 87);
+        tracker.Update(rgb);
+        Assert.NotNull(tracker.Box);
+        var box = tracker.Box!.Value;
+        double cy = (box.Y0 + box.Y1) / 2.0 * CrabTracker.SearchHeight;
+        Assert.InRange(Math.Abs(cy - 120), 0, 2);
+    }
+
+    [Fact]
+    public void AcceleratedAndScalarTrackingAgree()
+    {
+        var random = new Random(17);
+        var rgb = new byte[CrabTracker.SearchWidth * CrabTracker.SearchHeight * 3];
+        random.NextBytes(rgb);
+        Paint(rgb, 148, 114, 165, 128, 217, 119, 87);
+        Paint(rgb, 260, 114, 280, 130, 209, 82, 77);
+        Paint(rgb, 210, 5, 230, 25, 217, 119, 87);
+
+        (double X0, double Y0, double X1, double Y1)? vector = null,
+            scalar = null;
+        Resources.WithAcceleration(true, () =>
+        {
+            var tracker = new CrabTracker();
+            tracker.Update(rgb);
+            vector = tracker.Box;
+        });
+        Resources.WithAcceleration(false, () =>
+        {
+            var tracker = new CrabTracker();
+            tracker.Update(rgb);
+            scalar = tracker.Box;
+        });
+        Assert.NotNull(vector);
+        Assert.Equal(scalar, vector);
+    }
 }

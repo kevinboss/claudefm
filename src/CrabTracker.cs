@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 
 namespace ClaudeFm;
 
@@ -13,7 +14,11 @@ sealed class CrabTracker
     const double DeadzoneCols = 8;
     const double SettleCols = 3;
     const double SettleSeconds = 2;
-    const int ClusterGap = 8;
+    const int CellShift = 3;
+    const int CellSize = 1 << CellShift;
+    const int GridWidth = SearchWidth / CellSize;
+    const int GridHeight = (SearchHeight + CellSize - 1) / CellSize;
+    const int Chunks = SearchWidth / 16;
 
     const int FullWidthCols = 384;
 
@@ -34,6 +39,7 @@ sealed class CrabTracker
     (double X, double Y)? _grid;
     double _cellW,
         _cellH;
+    readonly ushort[] _mask = new ushort[SearchHeight * Chunks];
 
     /// <summary>
     /// Aligns the cell borders of the section from <see cref="Crop"/> with the pixel grid of <paramref name="crab"/> so
@@ -62,115 +68,194 @@ sealed class CrabTracker
     /// <summary>Looks for the crab in an RGB24 frame of <see cref="SearchWidth"/> x <see cref="SearchHeight"/>.</summary>
     public void Update(byte[] rgb)
     {
-        Span<int> xs = stackalloc int[SearchWidth],
-            ys = stackalloc int[SearchHeight];
-        xs.Clear();
-        ys.Clear();
-        int count = Pixels.Accelerated ? CountVector(rgb, xs, ys) : CountScalar(rgb, xs, ys);
+        Array.Clear(_mask);
+        Span<int> cells = stackalloc int[GridWidth * GridHeight];
+        cells.Clear();
+        int count = Pixels.Accelerated ? CountVector(rgb, cells) : CountScalar(rgb, cells);
         if (count < MinPixels)
         {
             Box = null;
             return;
         }
 
-        var (cx, x0, x1) = Span(xs);
-        var (cy, y0, y1) = Span(ys);
+        Span<int> labels = stackalloc int[GridWidth * GridHeight];
+        labels.Clear();
+        var (bestLabel, bestCount) = LargestGroup(cells, labels);
+        if (bestCount < MinPixels)
+        {
+            Box = null;
+            return;
+        }
+
+        Span<int> xs = stackalloc int[SearchWidth],
+            ys = stackalloc int[SearchHeight];
+        xs.Clear();
+        ys.Clear();
+        for (int gy = 0; gy < GridHeight; gy++)
+        {
+            int py0 = gy << CellShift,
+                py1 = Math.Min(py0 + CellSize, SearchHeight);
+            for (int gx = 0; gx < GridWidth; gx++)
+            {
+                if (labels[gy * GridWidth + gx] != bestLabel)
+                    continue;
+                int chunk = gx >> 1,
+                    shift = (gx & 1) << 3,
+                    px0 = gx << CellShift;
+                for (int y = py0; y < py1; y++)
+                {
+                    uint bits = (uint)(_mask[y * Chunks + chunk] >> shift) & 0xFF;
+                    if (bits == 0)
+                        continue;
+                    ys[y] += BitOperations.PopCount(bits);
+                    for (; bits != 0; bits &= bits - 1)
+                        xs[px0 + BitOperations.TrailingZeroCount(bits)]++;
+                }
+            }
+        }
+
+        var (cx, x0, x1) = Span(xs, bestCount);
+        var (cy, y0, y1) = Span(ys, bestCount);
 
         _cx = cx;
         _cy = cy;
         Box = (x0, y0, x1, y1);
     }
 
-    static int CountScalar(byte[] rgb, Span<int> xs, Span<int> ys)
+    static bool IsCrab(int r, int g, int b)
+    {
+        // Matches the crab's terracotta coral (#D97757: (g - b) / (r - b) ≈ 0.25) while
+        // excluding red, yellow, green, blue and pink props.
+        int drb = r - b;
+        if (drb < MinSaturation)
+            return false;
+        int dgb = g - b;
+        return dgb >= (drb >> 3) && dgb <= (drb >> 2) + (drb >> 3);
+    }
+
+    int CountScalar(byte[] rgb, Span<int> cells)
     {
         int count = 0;
         for (int y = 0; y < SearchHeight; y++)
-        for (int x = 0; x < SearchWidth; x++)
         {
-            if (x > SearchWidth * 0.68 && y < SearchHeight * 0.13)
-                continue;
-            int p = (y * SearchWidth + x) * 3;
-            int r = rgb[p],
-                g = rgb[p + 1],
-                b = rgb[p + 2];
-            if (Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)) < MinSaturation)
-                continue;
-            xs[x]++;
-            ys[y]++;
-            count++;
+            int maskRow = y * Chunks,
+                cellRow = (y >> CellShift) * GridWidth;
+            for (int x = 0; x < SearchWidth; x++)
+            {
+                if (x > SearchWidth * 0.68 && y < SearchHeight * 0.13)
+                    continue;
+                int p = (y * SearchWidth + x) * 3;
+                if (!IsCrab(rgb[p], rgb[p + 1], rgb[p + 2]))
+                    continue;
+                _mask[maskRow + (x >> 4)] |= (ushort)(1u << (x & 15));
+                cells[cellRow + (x >> CellShift)]++;
+                count++;
+            }
         }
         return count;
     }
 
-    static unsafe int CountVector(byte[] rgb, Span<int> xs, Span<int> ys)
+    unsafe int CountVector(byte[] rgb, Span<int> cells)
     {
         int count = 0,
             cornerStart = 0;
         while (cornerStart < SearchWidth && !(cornerStart > SearchWidth * 0.68))
             cornerStart++;
+        var minSat = Vector128.Create((byte)MinSaturation);
+        var mask1F = Vector128.Create((byte)0x1F);
+        var mask3F = Vector128.Create((byte)0x3F);
         fixed (byte* src = rgb)
             for (int y = 0; y < SearchHeight; y++)
             {
                 int end = y < SearchHeight * 0.13 ? cornerStart : SearchWidth;
+                int maskRow = y * Chunks,
+                    cellRow = (y >> CellShift) * GridWidth;
                 for (int x0 = 0; x0 < end; x0 += 16)
                 {
                     Pixels.Split(src + (y * SearchWidth + x0) * 3, out var r, out var g, out var b);
-                    var weak = Vector128.LessThan(
-                        Vector128.Max(r, Vector128.Max(g, b))
-                            - Vector128.Min(r, Vector128.Min(g, b)),
-                        Vector128.Create((byte)MinSaturation)
-                    );
-                    uint bits = ~weak.ExtractMostSignificantBits() & 0xFFFF;
+                    var drb = Sse2.SubtractSaturate(r, b);
+                    var dgb = Sse2.SubtractSaturate(g, b);
+                    var eighth = Sse2.ShiftRightLogical(drb.AsUInt16(), 3).AsByte() & mask1F;
+                    var quarter = Sse2.ShiftRightLogical(drb.AsUInt16(), 2).AsByte() & mask3F;
+                    var match =
+                        ~Vector128.LessThan(drb, minSat)
+                        & ~Vector128.LessThan(dgb, eighth)
+                        & ~Vector128.GreaterThan(dgb, quarter + eighth);
+                    uint bits = match.ExtractMostSignificantBits() & 0xFFFF;
                     if (end - x0 < 16)
                         bits &= (1u << end - x0) - 1;
-                    count += BitOperations.PopCount(bits);
-                    ys[y] += BitOperations.PopCount(bits);
-                    for (; bits != 0; bits &= bits - 1)
-                        xs[x0 + BitOperations.TrailingZeroCount(bits)]++;
+                    int chunk = x0 >> 4;
+                    _mask[maskRow + chunk] = (ushort)bits;
+                    if (bits != 0)
+                    {
+                        int lo = BitOperations.PopCount(bits & 0xFF);
+                        int hi = BitOperations.PopCount(bits >> 8);
+                        cells[cellRow + chunk * 2] += lo;
+                        cells[cellRow + chunk * 2 + 1] += hi;
+                        count += lo + hi;
+                    }
                 }
             }
         return count;
     }
 
-    static (double Mid, double Lo, double Hi) Span(ReadOnlySpan<int> histogram)
+    static (int Label, int Count) LargestGroup(ReadOnlySpan<int> cells, Span<int> labels)
     {
-        int bestStart = 0,
-            bestEnd = -1,
+        Span<int> stack = stackalloc int[GridWidth * GridHeight];
+        int nextLabel = 0,
+            bestLabel = 0,
             bestCount = 0;
-        int start = -1,
-            end = -1,
-            count = 0;
-        for (int i = 0; i < histogram.Length; i++)
+        for (int start = 0; start < cells.Length; start++)
         {
-            int n = histogram[i];
-            if (n == 0)
+            if (cells[start] == 0 || labels[start] != 0)
                 continue;
-            if (start < 0 || i - end > ClusterGap)
+            int label = ++nextLabel,
+                top = 0,
+                group = 0;
+            labels[start] = label;
+            stack[top++] = start;
+            while (top > 0)
             {
-                if (count > bestCount)
-                    (bestStart, bestEnd, bestCount) = (start, end, count);
-                start = i;
-                count = 0;
+                int at = stack[--top];
+                group += cells[at];
+                int gx = at % GridWidth,
+                    gy = at / GridWidth;
+                int y0 = Math.Max(gy - 1, 0),
+                    y1 = Math.Min(gy + 1, GridHeight - 1),
+                    x0 = Math.Max(gx - 1, 0),
+                    x1 = Math.Min(gx + 1, GridWidth - 1);
+                for (int ny = y0; ny <= y1; ny++)
+                for (int nx = x0; nx <= x1; nx++)
+                {
+                    int n = ny * GridWidth + nx;
+                    if (cells[n] > 0 && labels[n] == 0)
+                    {
+                        labels[n] = label;
+                        stack[top++] = n;
+                    }
+                }
             }
-            end = i;
-            count += n;
+            if (group > bestCount)
+            {
+                bestCount = group;
+                bestLabel = label;
+            }
         }
-        if (count > bestCount)
-            (bestStart, bestEnd, bestCount) = (start, end, count);
+        return (bestLabel, bestCount);
+    }
 
-        var slice = histogram.Slice(bestStart, bestEnd - bestStart + 1);
-        int lo = bestCount / 50,
-            hi = bestCount - 1 - bestCount / 50;
-        double mid =
-            (bestStart + Rank(slice, lo) + bestStart + Rank(slice, hi) + 1)
-            / 2.0
-            / histogram.Length;
-        int el = bestCount / 200,
-            eh = bestCount - 1 - bestCount / 200;
+    static (double Mid, double Lo, double Hi) Span(ReadOnlySpan<int> histogram, int count)
+    {
+        long sum = 0;
+        for (int i = 0; i < histogram.Length; i++)
+            sum += (long)i * histogram[i];
+        double mid = ((double)sum / count + 0.5) / histogram.Length;
+        int el = count / 200,
+            eh = count - 1 - count / 200;
         return (
             mid,
-            (double)(bestStart + Rank(slice, el)) / histogram.Length,
-            (bestStart + Rank(slice, eh) + 1.0) / histogram.Length
+            (double)Rank(histogram, el) / histogram.Length,
+            (Rank(histogram, eh) + 1.0) / histogram.Length
         );
     }
 

@@ -32,7 +32,7 @@ Until it has measured the crab's pixel size, claudefm scales the video so the fu
 `CrabTracker` selects a cropped view around the crab when the full frame does not fit in the terminal.
 At this scale the full frame is wider than most terminals.
 
-`CrabTracker` tracks the largest coloured group in the frame so smaller coloured props elsewhere do not pull the view off the crab.
+`CrabTracker` looks for the crab's coral hue and picks the two-dimensional group of cells with the most matching pixels, so larger props in other colours or smaller patches elsewhere do not pull the view off the crab.
 
 When the view is cropped, it stays still while the crab moves within a small deadzone around the view's centre.
 Once the crab leaves that deadzone, the view snaps onto the crab and follows it directly.
