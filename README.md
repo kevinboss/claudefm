@@ -96,7 +96,7 @@ claudefm --fps 10
 ```
 
 See [docs/how-to.md](docs/how-to.md) for guides on SSH, hiding the Windows Terminal title bar, lowering CPU use and swapping FFmpeg libraries.
-See [docs/usage.md](docs/usage.md) for every option, key and screen state.
+See [docs/usage.md](docs/usage.md) for every option, key and screen state, and [PRIVACY.md](PRIVACY.md) for how network requests and local files are handled.
 
 ## Licence
 
