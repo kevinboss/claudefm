@@ -7,6 +7,14 @@ YouTube serves live streams as HLS, a playlist of video versions at different si
 At 1080p, one crab pixel is about five video pixels wide.
 That is enough for the crab reader to find the pixel grid, and a larger video would only cost more to decode.
 
+`StreamSource` gets the playlist URL anonymously when no account is saved, or with a saved OAuth2 token when `auth.json` is present.
+
+Without a saved account, `StreamSource` gets the playlist URL through `YoutubeExplode`.
+If YouTube rejects a request with a bot check, `StreamSource` makes up to three attempts with a fresh cookie-free `HttpClient` each time so the rejected session does not carry over.
+
+When `claudefm login` has saved an OAuth2 token in `auth.json`, `YouTubeAuth` requests the playlist URL from YouTube's InnerTube player API as the `ANDROID_VR` client with that token.
+If the access token is expired or returns unauthorized, `YouTubeAuth` refreshes it and `AuthStore` saves the updated token to `auth.json`.
+
 Live stream URLs expire and connections drop.
 If the very first connection fails, `Player` exits with an error, because retrying a broken input would never end.
 After a stream has played, a dropped connection triggers a fresh attempt after a short wait, and the wall stays on screen meanwhile (see [the terminal](terminal.md#connecting-and-reconnecting)).

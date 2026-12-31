@@ -4,6 +4,8 @@
 
 ```
 claudefm [input] [options]
+claudefm login
+claudefm logout
 ```
 
 `input` can be:
@@ -22,6 +24,11 @@ claudefm [input] [options]
 | `--stats <FILE>` | Log per-frame timing statistics as CSV to `FILE`. See [tools/README.md](../tools/README.md#timing-statistics) for the columns and analysis script. |
 | `-h`, `--help` | Show options and exit. |
 | `-v`, `--version` | Print the claudefm version, the FFmpeg version and the folder FFmpeg was loaded from. |
+
+| Command | Effect |
+| --- | --- |
+| `login` | Sign in to YouTube with a device code and save the OAuth token for playback. |
+| `logout` | Revoke and delete the saved YouTube OAuth token. |
 
 Live streams run until you quit.
 A local file exits with code 0 once its sound has finished playing.
@@ -133,6 +140,7 @@ In zen mode it shows the dark wall.
 | File | Purpose |
 | --- | --- |
 | `~/.config/claudefm/volume` on Linux, `%APPDATA%\claudefm\volume` on Windows | Saved volume between runs. claudefm always starts unmuted. |
+| `~/.config/claudefm/auth.json` on Linux, `%APPDATA%\claudefm\auth.json` on Windows | Saved YouTube OAuth token from `claudefm login`. |
 | `~/.net/claudefm/` on Linux, `%TEMP%\.net\claudefm\` on Windows | Unpacked .NET runtime and FFmpeg libraries for self-contained builds, one folder per build. See [FFmpeg](#ffmpeg). |
 | `$XDG_RUNTIME_DIR/claudefm/`, `$XDG_CACHE_HOME/claudefm/` or `~/.cache/claudefm/` | Small KWin scripts for `t` and `b`, under KDE Plasma only. |
 | Path given to `--stats` | Per-frame timing log in CSV format. |

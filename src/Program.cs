@@ -13,6 +13,12 @@ var app = new CommandApp<PlayCommand>().WithDescription(
 app.Configure(config =>
 {
     config.SetApplicationName("claudefm");
+    config
+        .AddCommand<LoginCommand>("login")
+        .WithDescription("Sign in to YouTube when YouTube's bot check blocks playback");
+    config
+        .AddCommand<LogoutCommand>("logout")
+        .WithDescription("Revoke and delete the saved YouTube OAuth token");
     config.AddCommand<TestCommand>("test").IsHidden();
     config.AddCommand<RecordCommand>("record").IsHidden();
     config.AddCommand<ZenCommand>("zen").IsHidden();

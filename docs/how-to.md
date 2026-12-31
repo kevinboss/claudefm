@@ -24,9 +24,17 @@ See [The box in the corner](usage.md#the-box-in-the-corner).
 
 When claudefm stops with `YouTube is blocking requests from this network for now`, try one of these:
 
-1. Wait and start claudefm again later.
+1. Sign in to YouTube with a device code:
+
+   ```bash
+   claudefm login
+   ```
+
+   Consider using a spare Google account before signing in.
+   Open the link claudefm prints, enter the code, and then start claudefm again.
+2. Wait and start claudefm again later.
    Don't restart it over and over: more requests from the same address can keep the block in place.
-2. Play from another network, such as a phone hotspot, or disconnect the VPN.
+3. Play from another network, such as a phone hotspot, or disconnect the VPN.
 
 ## How to run claudefm over SSH
 

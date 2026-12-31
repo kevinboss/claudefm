@@ -11,24 +11,31 @@ public sealed record MediaUrls(string VideoUrl, string? AudioUrl);
 /// <summary>
 /// Thrown when YouTube refuses to return the stream without a sign-in to confirm the user is not a bot.
 /// </summary>
-public sealed class BotCheckException()
+public sealed class BotCheckException(bool signedIn = false)
     : Exception(
-        "YouTube is blocking requests from this network for now (\"Sign in to confirm you're not a bot\"). "
-            + "Try again later or from another network."
+        signedIn
+            ? "YouTube is still blocking requests from this network (\"Sign in to confirm you're not a bot\"). "
+                + "Try again later, sign in with another account ('claudefm login'), or use another network."
+            : "YouTube is blocking requests from this network for now (\"Sign in to confirm you're not a bot\"). "
+                + "Run 'claudefm login' to sign in, or try again later or from another network."
     );
 
 public static partial class StreamSource
 {
     public const string DefaultVideoId = "tRsQsTMvPNg";
 
+    const int AnonymousAttempts = 3;
+
     static readonly HttpClient Http = new();
+    static readonly HttpClient ApiHttp = YouTubeAuth.CreateHttpClient();
 
     /// <summary>
     /// Resolves the input to the URLs to play. For a YouTube video id or URL it fetches the live stream's HLS master
-    /// playlist, and throws <see cref="BotCheckException"/> when YouTube asks for a sign-in instead. That playlist,
-    /// and any other input ending in .m3u8, is read as a master playlist: the video variant and the audio rendition
-    /// are picked with <see cref="PickVariant"/>, and a playlist without variants is played as it is. Any other
-    /// input, such as a local media file or a plain http URL, is passed through unchanged.
+    /// playlist, using the saved OAuth token when signed in and throwing <see cref="BotCheckException"/> when YouTube
+    /// asks for a sign-in instead. That playlist, and any other input ending in .m3u8, is read as a master playlist:
+    /// the video variant and the audio rendition are picked with <see cref="PickVariant"/>, and a playlist without
+    /// variants is played as it is. Any other input, such as a local media file or a plain http URL, is passed through
+    /// unchanged.
     /// </summary>
     public static async Task<MediaUrls> ResolveAsync(
         string input,
@@ -46,19 +53,41 @@ public static partial class StreamSource
             return await FromMasterAsync(input, targetHeight, ct);
         }
 
-        string master;
-        try
-        {
-            master = await new YoutubeClient().Videos.Streams.GetHttpLiveStreamUrlAsync(
-                VideoId.Parse(input),
+        var videoId = VideoId.Parse(input);
+        var master = AuthStore.Load() is { } token
+            ? await YouTubeAuth.GetHlsManifestUrlAsync(
+                ApiHttp,
+                videoId.Value,
+                token,
+                updated => AuthStore.Save(updated),
                 ct
-            );
-        }
-        catch (VideoUnavailableException e) when (e.Message.Contains("not a bot"))
-        {
-            throw new BotCheckException();
-        }
+            )
+            : await ResolveAnonymousAsync(videoId, ct);
         return await FromMasterAsync(master, targetHeight, ct);
+    }
+
+    static async Task<string> ResolveAnonymousAsync(VideoId videoId, CancellationToken ct)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            // YoutubeExplode manages its own CookieContainer. SocketsHttpHandler's default
+            // UseCookies=true duplicates Set-Cookie headers and pins a rejected visitor across retries.
+            using var http = YouTubeAuth.CreateHttpClient();
+            using var yt = new YoutubeClient(http);
+            try
+            {
+                return await yt.Videos.Streams.GetHttpLiveStreamUrlAsync(videoId, ct);
+            }
+            catch (Exception e)
+                when (e is VideoUnavailableException or VideoUnplayableException
+                    && e.Message.Contains("not a bot", StringComparison.OrdinalIgnoreCase)
+                )
+            {
+                if (attempt >= AnonymousAttempts)
+                    throw new BotCheckException(signedIn: false);
+                await Task.Delay(300, ct);
+            }
+        }
     }
 
     static async Task<MediaUrls> FromMasterAsync(
